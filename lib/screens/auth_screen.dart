@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
@@ -12,6 +13,7 @@ class _AuthScreenState extends State<AuthScreen> {
   final _ime = TextEditingController();
   final _email = TextEditingController();
   final _geslo = TextEditingController();
+  final _potrdiGeslo = TextEditingController();
 
   bool _registracija = false;
   String _vloga = 'Turist';
@@ -21,6 +23,7 @@ class _AuthScreenState extends State<AuthScreen> {
     _ime.dispose();
     _email.dispose();
     _geslo.dispose();
+    _potrdiGeslo.dispose();
     super.dispose();
   }
 
@@ -103,8 +106,23 @@ class _AuthScreenState extends State<AuthScreen> {
                 ),
                 if (_registracija) ...[
                   const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _potrdiGeslo,
+                    obscureText: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Ponovi geslo',
+                      border: OutlineInputBorder(),
+                    ),
+                    validator: (value) {
+                      if (value != _geslo.text) {
+                        return 'Gesli se ne ujemata.';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
-                    value: _vloga,
+                    initialValue: _vloga,
                     decoration: const InputDecoration(
                       labelText: 'Vloga',
                       border: OutlineInputBorder(),
@@ -120,7 +138,9 @@ class _AuthScreenState extends State<AuthScreen> {
                       ),
                     ],
                     onChanged: (value) {
-                      if (value != null) setState(() => _vloga = value);
+                      if (value != null) {
+                        setState(() => _vloga = value);
+                      }
                     },
                   ),
                 ],
@@ -132,6 +152,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 TextButton(
                   onPressed: () {
                     setState(() => _registracija = !_registracija);
+                    _formKey.currentState?.reset();
                   },
                   child: Text(
                     _registracija
