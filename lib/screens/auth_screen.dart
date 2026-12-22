@@ -1,8 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
-
 class AuthScreen extends StatefulWidget {
-  const AuthScreen({super.key});
+  const AuthScreen({
+    super.key,
+    required this.onAuthenticated,
+  });
+
+  final VoidCallback onAuthenticated;
 
   @override
   State<AuthScreen> createState() => _AuthScreenState();
@@ -29,16 +33,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
   void _oddajObrazec() {
     if (!_formKey.currentState!.validate()) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          _registracija
-              ? 'Registracijski obrazec je pripravljen.'
-              : 'Prijavni obrazec je pripravljen.',
-        ),
-      ),
-    );
+    widget.onAuthenticated();
   }
 
   @override
