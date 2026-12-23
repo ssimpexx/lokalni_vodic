@@ -1,4 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'screens/auth_screen.dart';
+import 'screens/explore_screen.dart';
+
+final _navigatorKey = GlobalKey<NavigatorState>();
 
 void main() {
   runApp(const LokalniVodicApp());
@@ -10,13 +15,22 @@ class LokalniVodicApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: _navigatorKey,
       title: 'Lokalni vodič',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
         useMaterial3: true,
       ),
-      home: const GlavniZaslon(),
+      home: AuthScreen(
+        onAuthenticated: () {
+          _navigatorKey.currentState?.pushReplacement(
+            MaterialPageRoute<void>(
+              builder: (_) => const GlavniZaslon(),
+            ),
+          );
+        },
+      ),
     );
   }
 }
@@ -33,7 +47,7 @@ class _GlavniZaslonState extends State<GlavniZaslon> {
 
   final List<Widget> _zasloni = const [
     RazisciZaslon(),
-    PreprostiZaslon(naslov: 'Moje rezervacije'),
+    PreprostiZaslon(naslov: 'Rezervacije'),
     PreprostiZaslon(naslov: 'Profil'),
   ];
 
@@ -65,35 +79,6 @@ class _GlavniZaslonState extends State<GlavniZaslon> {
             label: 'Profil',
           ),
         ],
-      ),
-    );
-  }
-}
-
-class RazisciZaslon extends StatelessWidget {
-  const RazisciZaslon({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Lokalni vodič')),
-      body: const Center(
-        child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.travel_explore, size: 64),
-              SizedBox(height: 16),
-              Text(
-                'Odkrij lokalne ture',
-                style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-              ),
-              SizedBox(height: 8),
-              Text('Razišči zanimive kraje in doživetja v svoji okolici.'),
-            ],
-          ),
-        ),
       ),
     );
   }
