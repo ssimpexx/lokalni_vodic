@@ -208,6 +208,7 @@ class AppStore extends ChangeNotifier {
 
   String _novId() {
     final random = Random.secure();
+
     return base64UrlEncode(
       List<int>.generate(18, (_) => random.nextInt(256)),
     );
@@ -245,6 +246,7 @@ class AppStore extends ChangeNotifier {
     );
 
     store._trenutniId = json['trenutniId'] as String?;
+
     return store;
   }
 
@@ -257,6 +259,7 @@ class AppStore extends ChangeNotifier {
     });
 
     final uspeh = await _prefs.setString(_kljuc, raw);
+
     if (!uspeh) {
       throw Exception('Podatkov ni bilo mogoče shraniti.');
     }
@@ -299,9 +302,11 @@ class AppStore extends ChangeNotifier {
     }
 
     final random = Random.secure();
+
     final salt = base64Encode(
       List<int>.generate(16, (_) => random.nextInt(256)),
     );
+
     final hash = await _izracunajHash(geslo, salt);
 
     final uporabnik = Uporabnik(
@@ -347,6 +352,7 @@ class AppStore extends ChangeNotifier {
     }
 
     _trenutniId = najden.id;
+
     await _shrani();
   }
 
@@ -369,14 +375,16 @@ class AppStore extends ChangeNotifier {
     return null;
   }
 
-  int prostaMesta(String terminId, int kapaciteta) {
-    final zasedeno = rezervacije.where((r) {
+  int _zasedenaMesta(String terminId) {
+    return rezervacije.where((r) {
       return r.terminId == terminId &&
           (r.status == StatusRezervacije.caka ||
               r.status == StatusRezervacije.potrjena);
     }).fold<int>(0, (vsota, r) => vsota + r.osebe);
+  }
 
-    return max(0, kapaciteta - zasedeno);
+  int prostaMesta(String terminId, int kapaciteta) {
+    return max(0, kapaciteta - _zasedenaMesta(terminId));
   }
 
   Future<void> rezerviraj(
@@ -385,14 +393,19 @@ class AppStore extends ChangeNotifier {
     int osebe,
   ) async {
     final uporabnik = trenutniUporabnik;
+
     if (uporabnik == null || uporabnik.vloga != 'Turist') {
       throw Exception('Za rezervacijo potrebuješ račun turista.');
     }
 
     final tura = najdiTuro(turaId);
-    if (tura == null) throw Exception('Tura ne obstaja.');
+
+    if (tura == null) {
+      throw Exception('Tura ne obstaja.');
+    }
 
     final termin = najdiTermin(tura, terminId);
+
     if (termin == null || !termin.zacetek.isAfter(DateTime.now())) {
       throw Exception('Termin ni več na voljo.');
     }
@@ -439,7 +452,17 @@ class AppStore extends ChangeNotifier {
       throw Exception('Rezervacije ni mogoče preklicati.');
     }
 
+    final tura = najdiTuro(rezervacija.turaId);
+    final termin = tura == null
+        ? null
+        : najdiTermin(tura, rezervacija.terminId);
+
+    if (termin == null || !termin.zacetek.isAfter(DateTime.now())) {
+      throw Exception('Začetega termina ni mogoče preklicati.');
+    }
+
     rezervacija.status = StatusRezervacije.preklicana;
+
     await _shrani();
   }
 
@@ -453,6 +476,14 @@ class AppStore extends ChangeNotifier {
         tura?.vodnikId != uporabnik.id ||
         rezervacija.status != StatusRezervacije.caka) {
       throw Exception('Zahtevka ni mogoče obdelati.');
+    }
+
+    final termin = tura == null
+        ? null
+        : najdiTermin(tura, rezervacija.terminId);
+
+    if (termin == null || !termin.zacetek.isAfter(DateTime.now())) {
+      throw Exception('Začetega termina ni mogoče obdelati.');
     }
 
     rezervacija.status = potrdi
@@ -535,6 +566,146 @@ class AppStore extends ChangeNotifier {
         kapaciteta: kapaciteta,
       ),
     );
+
+    await _shrani();
+  }
+
+  Tura _mojaTura(String id) {
+    final tura = najdiTuro(id);
+    final uporabnik = trenutniUporabnik;
+
+    if (tura == null ||
+        uporabnik == null ||
+        uporabnik.vloga != 'Vodnik' ||
+        tura.vodnikId != uporabnik.id) {
+      throw Exception('Ture ni mogoče urediti.');
+    }
+
+    return tura;
+  }
+
+  Future<void> urediTuro({
+    required String id,
+    required String naslov,
+    required String mesto,
+    required String kategorija,
+    required double cena,
+    required int trajanje,
+    required String opis,
+  }) async {
+    final tura = _mojaTura(id);
+
+    if (naslov.trim().length < 3 ||
+        mesto.trim().isEmpty ||
+        opis.trim().isEmpty ||
+        !['Zgodovina', 'Narava', 'Kulinarika'].contains(kategorija) ||
+        !cena.isFinite ||
+        cena <= 0 ||
+        trajanje < 1) {
+      throw Exception('Preveri podatke o turi.');
+    }
+
+    final posodobljena = Tura(
+      id: tura.id,
+      vodnikId: tura.vodnikId,
+      naslov: naslov.trim(),
+      mesto: mesto.trim(),
+      kategorija: kategorija,
+      cena: cena,
+      trajanje: trajanje,
+      opis: opis.trim(),
+      termini: tura.termini,
+    );
+
+    final index = ture.indexWhere((t) => t.id == id);
+
+    ture[index] = posodobljena;
+
+    await _shrani();
+  }
+
+  Future<void> urediTermin({
+    required String turaId,
+    required String terminId,
+    required DateTime zacetek,
+    required int kapaciteta,
+  }) async {
+    final tura = _mojaTura(turaId);
+
+    final index = tura.termini.indexWhere(
+      (t) => t.id == terminId,
+    );
+
+    if (index < 0) {
+      throw Exception('Termin ne obstaja.');
+    }
+
+    final termin = tura.termini[index];
+    final zasedeno = _zasedenaMesta(terminId);
+
+    if (!termin.zacetek.isAfter(DateTime.now()) ||
+        !zacetek.isAfter(DateTime.now()) ||
+        kapaciteta < 1) {
+      throw Exception('Preveri datum in kapaciteto.');
+    }
+
+    if (kapaciteta < zasedeno) {
+      throw Exception(
+        'Kapaciteta je manjša od števila rezerviranih mest.',
+      );
+    }
+
+    if (zasedeno > 0 &&
+        !zacetek.isAtSameMomentAs(termin.zacetek)) {
+      throw Exception(
+        'Datuma termina z rezervacijami ni mogoče spremeniti.',
+      );
+    }
+
+    tura.termini[index] = Termin(
+      id: termin.id,
+      zacetek: zacetek,
+      kapaciteta: kapaciteta,
+    );
+
+    await _shrani();
+  }
+
+  Future<void> odstraniTermin(
+    String turaId,
+    String terminId,
+  ) async {
+    final tura = _mojaTura(turaId);
+
+    if (!tura.termini.any((t) => t.id == terminId)) {
+      throw Exception('Termin ne obstaja.');
+    }
+
+    if (tura.termini.length <= 1) {
+      throw Exception('Tura mora imeti vsaj en termin.');
+    }
+
+    if (rezervacije.any((r) => r.terminId == terminId)) {
+      throw Exception(
+        'Termina z zgodovino rezervacij ni mogoče odstraniti.',
+      );
+    }
+
+    tura.termini.removeWhere((t) => t.id == terminId);
+
+    await _shrani();
+  }
+
+  Future<void> odstraniTuro(String id) async {
+    _mojaTura(id);
+
+    if (rezervacije.any((r) => r.turaId == id)) {
+      throw Exception(
+        'Ture z zgodovino rezervacij ni mogoče odstraniti.',
+      );
+    }
+
+    ture.removeWhere((t) => t.id == id);
 
     await _shrani();
   }

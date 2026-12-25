@@ -2,21 +2,33 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_store.dart';
 
-Future<DateTime?> izberiDatum(BuildContext context) async {
+Future<DateTime?> izberiDatum(
+  BuildContext context, {
+  DateTime? zacetni,
+}) async {
   final danes = DateTime.now();
+  final prvi = DateTime(danes.year, danes.month, danes.day);
+  final zadnji = DateTime(danes.year + 2, 12, 31);
+
+  var zacetniDatum = zacetni ?? danes.add(const Duration(days: 1));
+
+  if (zacetniDatum.isBefore(prvi)) zacetniDatum = prvi;
+  if (zacetniDatum.isAfter(zadnji)) zacetniDatum = zadnji;
 
   final datum = await showDatePicker(
     context: context,
-    initialDate: DateTime(danes.year, danes.month, danes.day + 1),
-    firstDate: DateTime(danes.year, danes.month, danes.day),
-    lastDate: DateTime(danes.year + 2),
+    initialDate: zacetniDatum,
+    firstDate: prvi,
+    lastDate: zadnji,
   );
 
   if (datum == null || !context.mounted) return null;
 
   final ura = await showTimePicker(
     context: context,
-    initialTime: const TimeOfDay(hour: 10, minute: 0),
+    initialTime: zacetni == null
+        ? const TimeOfDay(hour: 10, minute: 0)
+        : TimeOfDay.fromDateTime(zacetni),
   );
 
   if (ura == null) return null;
@@ -30,55 +42,94 @@ Future<DateTime?> izberiDatum(BuildContext context) async {
   );
 }
 
+void _prikaziNapako(BuildContext context, Object napaka) {
+  if (!context.mounted) return;
+
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(content: Text(opisNapake(napaka))),
+  );
+}
+
+Future<bool> _potrdiOdstranitev(
+  BuildContext context,
+  String besedilo,
+) async {
+  return await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Odstranitev'),
+          content: Text(besedilo),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Prekliči'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Odstrani'),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+}
+
 class VodicZaslon extends StatelessWidget {
   const VodicZaslon({super.key, required this.store});
 
   final AppStore store;
 
-  Future<void> _novTermin(BuildContext context, Tura tura) async {
-    final datum = await izberiDatum(context);
-    if (datum == null || !context.mounted) return;
-
-    final kontrola = TextEditingController(text: '10');
-
-    final kapaciteta = await showDialog<int>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Nov termin'),
-        content: TextField(
-          controller: kontrola,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: 'Število mest'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Prekliči'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final v = int.tryParse(kontrola.text);
-              if (v != null && v > 0) Navigator.pop(context, v);
-            },
-            child: const Text('Dodaj'),
-          ),
-        ],
-      ),
+  Future<void> _odstraniTuro(
+    BuildContext context,
+    Tura tura,
+  ) async {
+    final potrjeno = await _potrdiOdstranitev(
+      context,
+      'Želiš odstraniti turo ${tura.naslov}?',
     );
 
-    kontrola.dispose();
-
-    if (kapaciteta == null || !context.mounted) return;
+    if (!potrjeno || !context.mounted) return;
 
     try {
-      await store.dodajTermin(tura.id, datum, kapaciteta);
+      await store.odstraniTuro(tura.id);
     } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(opisNapake(e))),
-        );
-      }
+      if (context.mounted) _prikaziNapako(context, e);
     }
+  }
+
+  Future<void> _odstraniTermin(
+    BuildContext context,
+    Tura tura,
+    Termin termin,
+  ) async {
+    final potrjeno = await _potrdiOdstranitev(
+      context,
+      'Želiš odstraniti izbrani termin?',
+    );
+
+    if (!potrjeno || !context.mounted) return;
+
+    try {
+      await store.odstraniTermin(tura.id, termin.id);
+    } catch (e) {
+      if (context.mounted) _prikaziNapako(context, e);
+    }
+  }
+
+  void _urediTermin(
+    BuildContext context,
+    Tura tura, [
+    Termin? termin,
+  ]) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TerminObrazec(
+          store: store,
+          tura: tura,
+          termin: termin,
+        ),
+      ),
+    );
   }
 
   @override
@@ -117,15 +168,69 @@ class VodicZaslon extends StatelessWidget {
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                     Text('${tura.mesto} · ${prikaziCeno(tura.cena)}'),
+                    Text('${tura.trajanje} minut · ${tura.kategorija}'),
                     const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => NovaTuraZaslon(
+                                  store: store,
+                                  tura: tura,
+                                ),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.edit_outlined),
+                          label: const Text('Uredi turo'),
+                        ),
+                        TextButton.icon(
+                          onPressed: () => _odstraniTuro(context, tura),
+                          icon: const Icon(Icons.delete_outline),
+                          label: const Text('Odstrani'),
+                        ),
+                      ],
+                    ),
+                    const Divider(),
+                    Text(
+                      'Termini',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
                     ...tura.termini.map(
-                      (termin) => Text(
-                        '${prikaziDatum(termin.zacetek)} · '
-                        '${termin.kapaciteta} mest',
+                      (termin) => ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(prikaziDatum(termin.zacetek)),
+                        subtitle: Text(
+                          'Prosta mesta '
+                          '${store.prostaMesta(termin.id, termin.kapaciteta)}'
+                          ' / ${termin.kapaciteta}',
+                        ),
+                        trailing: PopupMenuButton<String>(
+                          onSelected: (v) {
+                            if (v == 'uredi') {
+                              _urediTermin(context, tura, termin);
+                            } else {
+                              _odstraniTermin(context, tura, termin);
+                            }
+                          },
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(
+                              value: 'uredi',
+                              child: Text('Uredi termin'),
+                            ),
+                            PopupMenuItem(
+                              value: 'odstrani',
+                              child: Text('Odstrani termin'),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                     TextButton.icon(
-                      onPressed: () => _novTermin(context, tura),
+                      onPressed: () => _urediTermin(context, tura),
                       icon: const Icon(Icons.event_available),
                       label: const Text('Dodaj termin'),
                     ),
@@ -142,9 +247,14 @@ class VodicZaslon extends StatelessWidget {
 }
 
 class NovaTuraZaslon extends StatefulWidget {
-  const NovaTuraZaslon({super.key, required this.store});
+  const NovaTuraZaslon({
+    super.key,
+    required this.store,
+    this.tura,
+  });
 
   final AppStore store;
+  final Tura? tura;
 
   @override
   State<NovaTuraZaslon> createState() => _NovaTuraZaslonState();
@@ -164,6 +274,21 @@ class _NovaTuraZaslonState extends State<NovaTuraZaslon> {
   bool _busy = false;
 
   @override
+  void initState() {
+    super.initState();
+    final tura = widget.tura;
+
+    if (tura != null) {
+      _naslov.text = tura.naslov;
+      _mesto.text = tura.mesto;
+      _opis.text = tura.opis;
+      _cena.text = tura.cena.toString().replaceAll('.', ',');
+      _trajanje.text = '${tura.trajanje}';
+      _kategorija = tura.kategorija;
+    }
+  }
+
+  @override
   void dispose() {
     _naslov.dispose();
     _mesto.dispose();
@@ -174,72 +299,42 @@ class _NovaTuraZaslonState extends State<NovaTuraZaslon> {
     super.dispose();
   }
 
-  Future<void> _shrani() async {
-    if (_busy || !_form.currentState!.validate()) return;
-
-    if (_datum == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Izberi datum in uro.')),
-      );
-      return;
-    }
-
-    setState(() => _busy = true);
-
-    try {
-      await widget.store.dodajTuro(
-        naslov: _naslov.text,
-        mesto: _mesto.text,
-        kategorija: _kategorija,
-        cena: double.parse(_cena.text.replaceAll(',', '.')),
-        trajanje: int.parse(_trajanje.text),
-        opis: _opis.text,
-        zacetek: _datum!,
-        kapaciteta: int.parse(_kapaciteta.text),
-      );
-
-      if (mounted) Navigator.of(context).pop();
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(opisNapake(e))),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
   Widget _polje(
     TextEditingController controller,
-    String label, {
-    bool broj = false,
-    bool cijena = false,
+    String naziv, {
+    bool cena = false,
+    bool stevilo = false,
+    bool naslov = false,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: TextFormField(
         controller: controller,
-        keyboardType: cijena
+        keyboardType: cena
             ? const TextInputType.numberWithOptions(decimal: true)
-            : broj
+            : stevilo
             ? TextInputType.number
             : TextInputType.text,
         decoration: InputDecoration(
-          labelText: label,
+          labelText: naziv,
           border: const OutlineInputBorder(),
         ),
         validator: (v) {
           final tekst = (v ?? '').trim();
 
           if (tekst.isEmpty) return 'Vnesi podatek.';
+          if (naslov && tekst.length < 3) {
+            return 'Naslov naj vsebuje vsaj 3 znake.';
+          }
 
-          if (cijena) {
-            final cena = double.tryParse(tekst.replaceAll(',', '.'));
-            if (cena == null || !cena.isFinite || cena <= 0) {
+          if (cena) {
+            final vrednost = double.tryParse(tekst.replaceAll(',', '.'));
+            if (vrednost == null || !vrednost.isFinite || vrednost <= 0) {
               return 'Vnesi veljavno ceno.';
             }
-          } else if (broj && (int.tryParse(tekst) ?? 0) < 1) {
+          }
+
+          if (stevilo && (int.tryParse(tekst) ?? 0) < 1) {
             return 'Vnesi pozitivno število.';
           }
 
@@ -249,21 +344,71 @@ class _NovaTuraZaslonState extends State<NovaTuraZaslon> {
     );
   }
 
+  Future<void> _shrani() async {
+    if (_busy || !_form.currentState!.validate()) return;
+
+    if (widget.tura == null && _datum == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Izberi datum in uro.')),
+      );
+      return;
+    }
+
+    setState(() => _busy = true);
+
+    try {
+      final cena = double.parse(_cena.text.trim().replaceAll(',', '.'));
+      final trajanje = int.parse(_trajanje.text.trim());
+
+      if (widget.tura == null) {
+        await widget.store.dodajTuro(
+          naslov: _naslov.text,
+          mesto: _mesto.text,
+          kategorija: _kategorija,
+          cena: cena,
+          trajanje: trajanje,
+          opis: _opis.text,
+          zacetek: _datum!,
+          kapaciteta: int.parse(_kapaciteta.text.trim()),
+        );
+      } else {
+        await widget.store.urediTuro(
+          id: widget.tura!.id,
+          naslov: _naslov.text,
+          mesto: _mesto.text,
+          kategorija: _kategorija,
+          cena: cena,
+          trajanje: trajanje,
+          opis: _opis.text,
+        );
+      }
+
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) _prikaziNapako(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final urejanje = widget.tura != null;
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Nova tura')),
+      appBar: AppBar(
+        title: Text(urejanje ? 'Uredi turo' : 'Nova tura'),
+      ),
       body: Form(
         key: _form,
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            _polje(_naslov, 'Naslov ture'),
+            _polje(_naslov, 'Naslov ture', naslov: true),
             _polje(_mesto, 'Mesto'),
             _polje(_opis, 'Opis'),
-            _polje(_cena, 'Cena na osebo', cijena: true),
-            _polje(_trajanje, 'Trajanje v minutah', broj: true),
-            _polje(_kapaciteta, 'Število mest', broj: true),
+            _polje(_cena, 'Cena na osebo', cena: true),
+            _polje(_trajanje, 'Trajanje v minutah', stevilo: true),
             DropdownButtonFormField<String>(
               initialValue: _kategorija,
               decoration: const InputDecoration(
@@ -288,23 +433,148 @@ class _NovaTuraZaslonState extends State<NovaTuraZaslon> {
                 if (v != null) setState(() => _kategorija = v);
               },
             ),
-            const SizedBox(height: 12),
+            if (!urejanje) ...[
+              const SizedBox(height: 12),
+              _polje(_kapaciteta, 'Število mest', stevilo: true),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final datum = await izberiDatum(context);
+                  if (datum != null && mounted) {
+                    setState(() => _datum = datum);
+                  }
+                },
+                icon: const Icon(Icons.calendar_today),
+                label: Text(
+                  _datum == null ? 'Izberi termin' : prikaziDatum(_datum!),
+                ),
+              ),
+            ],
+            const SizedBox(height: 20),
+            FilledButton(
+              onPressed: _busy ? null : _shrani,
+              child: Text(urejanje ? 'Shrani spremembe' : 'Objavi turo'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class TerminObrazec extends StatefulWidget {
+  const TerminObrazec({
+    super.key,
+    required this.store,
+    required this.tura,
+    this.termin,
+  });
+
+  final AppStore store;
+  final Tura tura;
+  final Termin? termin;
+
+  @override
+  State<TerminObrazec> createState() => _TerminObrazecState();
+}
+
+class _TerminObrazecState extends State<TerminObrazec> {
+  final _form = GlobalKey<FormState>();
+  final _kapaciteta = TextEditingController(text: '10');
+  DateTime? _datum;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _datum = widget.termin?.zacetek;
+
+    if (widget.termin != null) {
+      _kapaciteta.text = '${widget.termin!.kapaciteta}';
+    }
+  }
+
+  @override
+  void dispose() {
+    _kapaciteta.dispose();
+    super.dispose();
+  }
+
+  Future<void> _shrani() async {
+    if (_busy || !_form.currentState!.validate()) return;
+
+    if (_datum == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Izberi datum in uro.')),
+      );
+      return;
+    }
+
+    setState(() => _busy = true);
+
+    try {
+      final mesta = int.parse(_kapaciteta.text.trim());
+      final termin = widget.termin;
+
+      if (termin == null) {
+        await widget.store.dodajTermin(widget.tura.id, _datum!, mesta);
+      } else {
+        await widget.store.urediTermin(
+          turaId: widget.tura.id,
+          terminId: termin.id,
+          zacetek: _datum!,
+          kapaciteta: mesta,
+        );
+      }
+
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) _prikaziNapako(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.termin == null ? 'Nov termin' : 'Uredi termin'),
+      ),
+      body: Form(
+        key: _form,
+        child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            Text(widget.tura.naslov),
+            const SizedBox(height: 16),
             OutlinedButton.icon(
               onPressed: () async {
-                final datum = await izberiDatum(context);
+                final datum = await izberiDatum(context, zacetni: _datum);
                 if (datum != null && mounted) {
                   setState(() => _datum = datum);
                 }
               },
               icon: const Icon(Icons.calendar_today),
               label: Text(
-                _datum == null ? 'Izberi termin' : prikaziDatum(_datum!),
+                _datum == null ? 'Izberi datum in uro' : prikaziDatum(_datum!),
               ),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _kapaciteta,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Število mest',
+                border: OutlineInputBorder(),
+              ),
+              validator: (v) => (int.tryParse((v ?? '').trim()) ?? 0) < 1
+                  ? 'Vnesi pozitivno število.'
+                  : null,
             ),
             const SizedBox(height: 20),
             FilledButton(
               onPressed: _busy ? null : _shrani,
-              child: const Text('Objavi turo'),
+              child: const Text('Shrani termin'),
             ),
           ],
         ),
