@@ -1,7 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../app_store.dart';
+
 class RazisciZaslon extends StatefulWidget {
-  const RazisciZaslon({super.key});
+  const RazisciZaslon({super.key, required this.store});
+
+  final AppStore store;
 
   @override
   State<RazisciZaslon> createState() => _RazisciZaslonState();
@@ -9,7 +13,7 @@ class RazisciZaslon extends StatefulWidget {
 
 class _RazisciZaslonState extends State<RazisciZaslon> {
   final _iskanje = TextEditingController();
-  String _izbranaKategorija = 'Vse';
+  String _kategorija = 'Vse';
   double _najvisjaCena = 30;
 
   static const _kategorije = [
@@ -17,33 +21,6 @@ class _RazisciZaslonState extends State<RazisciZaslon> {
     'Zgodovina',
     'Narava',
     'Kulinarika',
-  ];
-
-  static const _ture = [
-    _Tura(
-      naslov: 'Sprehod po Ljubljani',
-      mesto: 'Ljubljana',
-      kategorija: 'Zgodovina',
-      cena: 15,
-      trajanje: 90,
-      opis: 'Sprehod po starem mestnem jedru in ob Ljubljanici.',
-    ),
-    _Tura(
-      naslov: 'Pot ob Blejskem jezeru',
-      mesto: 'Bled',
-      kategorija: 'Narava',
-      cena: 20,
-      trajanje: 120,
-      opis: 'Sprehod ob jezeru z razgledom na otok in grad.',
-    ),
-    _Tura(
-      naslov: 'Okusi starega mesta',
-      mesto: 'Maribor',
-      kategorija: 'Kulinarika',
-      cena: 18,
-      trajanje: 75,
-      opis: 'Spoznavanje lokalnih jedi in mestnega središča.',
-    ),
   ];
 
   @override
@@ -54,20 +31,15 @@ class _RazisciZaslonState extends State<RazisciZaslon> {
 
   @override
   Widget build(BuildContext context) {
-    final iskaniPojem = _iskanje.text.trim().toLowerCase();
+    final pojem = _iskanje.text.trim().toLowerCase();
 
-    final prikazaneTure = _ture.where((tura) {
-      final ustrezaIskanju =
-          tura.naslov.toLowerCase().contains(iskaniPojem) ||
-          tura.mesto.toLowerCase().contains(iskaniPojem);
+    final ture = widget.store.ture.where((tura) {
+      final iskanje = tura.naslov.toLowerCase().contains(pojem) ||
+          tura.mesto.toLowerCase().contains(pojem);
+      final kategorija = _kategorija == 'Vse' ||
+          tura.kategorija == _kategorija;
 
-      final ustrezaKategoriji =
-          _izbranaKategorija == 'Vse' ||
-          tura.kategorija == _izbranaKategorija;
-
-      final ustrezaCeni = tura.cena <= _najvisjaCena;
-
-      return ustrezaIskanju && ustrezaKategoriji && ustrezaCeni;
+      return iskanje && kategorija && tura.cena <= _najvisjaCena;
     }).toList();
 
     return Scaffold(
@@ -95,83 +67,127 @@ class _RazisciZaslonState extends State<RazisciZaslon> {
             children: _kategorije.map((kategorija) {
               return ChoiceChip(
                 label: Text(kategorija),
-                selected: _izbranaKategorija == kategorija,
+                selected: _kategorija == kategorija,
                 onSelected: (_) {
-                  setState(() => _izbranaKategorija = kategorija);
+                  setState(() => _kategorija = kategorija);
                 },
               );
             }).toList(),
           ),
           const SizedBox(height: 16),
-          Text(
-            'Najvišja cena: ${_najvisjaCena.toStringAsFixed(0)} €',
-          ),
+          Text('Najvišja cena: ${_najvisjaCena.toStringAsFixed(0)} €'),
           Slider(
             value: _najvisjaCena,
             min: 10,
-            max: 30,
-            divisions: 4,
-            onChanged: (vrednost) {
-              setState(() => _najvisjaCena = vrednost);
-            },
+            max: 200,
+            divisions: 38,
+            onChanged: (v) => setState(() => _najvisjaCena = v),
           ),
           const SizedBox(height: 12),
           Text(
             'Objavljene ture',
             style: Theme.of(context).textTheme.titleLarge,
           ),
-          const SizedBox(height: 8),
-          if (prikazaneTure.isEmpty)
-            const Text('Ni tur, ki ustrezajo iskanju.')
-          else
-            ...prikazaneTure.map(
-              (tura) => Card(
-                child: ListTile(
-                  title: Text(tura.naslov),
-                  subtitle: Text(
-                    '${tura.mesto} · ${tura.kategorija} · '
-                    '${tura.cena.toStringAsFixed(2)} € na osebo',
-                  ),
-                  trailing: const Icon(Icons.arrow_forward),
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => _PodrobnostiTure(tura: tura),
-                      ),
-                    );
-                  },
+          if (ture.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('Ni tur, ki ustrezajo iskanju.'),
+            ),
+          ...ture.map(
+            (tura) => Card(
+              child: ListTile(
+                title: Text(tura.naslov),
+                subtitle: Text(
+                  '${tura.mesto} · ${tura.kategorija} · '
+                  '${prikaziCeno(tura.cena)} na osebo',
                 ),
+                trailing: const Icon(Icons.arrow_forward),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => PodrobnostiTure(
+                        store: widget.store,
+                        tura: tura,
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
+          ),
         ],
       ),
     );
   }
 }
 
-class _PodrobnostiTure extends StatelessWidget {
-  const _PodrobnostiTure({required this.tura});
+class PodrobnostiTure extends StatefulWidget {
+  const PodrobnostiTure({
+    super.key,
+    required this.store,
+    required this.tura,
+  });
 
-  final _Tura tura;
+  final AppStore store;
+  final Tura tura;
 
-  String _oblikujTermin(DateTime datum) {
-    final dan = datum.day.toString().padLeft(2, '0');
-    final mesec = datum.month.toString().padLeft(2, '0');
-    return '$dan. $mesec. ${datum.year} ob 10:00';
+  @override
+  State<PodrobnostiTure> createState() => _PodrobnostiTureState();
+}
+
+class _PodrobnostiTureState extends State<PodrobnostiTure> {
+  String? _terminId;
+  int _osebe = 1;
+  bool _busy = false;
+
+  Future<void> _rezerviraj() async {
+    if (_terminId == null || _busy) return;
+
+    setState(() => _busy = true);
+
+    try {
+      await widget.store.rezerviraj(
+        widget.tura.id,
+        _terminId!,
+        _osebe,
+      );
+
+      if (!mounted) return;
+
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.of(context).pop();
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Zahtevek za rezervacijo je oddan.')),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(opisNapake(e))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final danes = DateTime.now();
-    final termini = List.generate(
-      3,
-      (index) => DateTime(
-        danes.year,
-        danes.month,
-        danes.day + index + 1,
-        10,
-      ),
-    );
+    final tura = widget.tura;
+
+    final termini = tura.termini.where((t) {
+      return t.zacetek.isAfter(DateTime.now()) &&
+          widget.store.prostaMesta(t.id, t.kapaciteta) > 0;
+    }).toList()
+      ..sort((a, b) => a.zacetek.compareTo(b.zacetek));
+
+    Termin? izbrani;
+    for (final termin in termini) {
+      if (termin.id == _terminId) izbrani = termin;
+    }
+
+    final prosta = izbrani == null
+        ? 0
+        : widget.store.prostaMesta(izbrani.id, izbrani.kapaciteta);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Podrobnosti ture')),
@@ -184,7 +200,7 @@ class _PodrobnostiTure extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(tura.opis),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
           ListTile(
             leading: const Icon(Icons.location_on_outlined),
             title: const Text('Mesto'),
@@ -203,41 +219,73 @@ class _PodrobnostiTure extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.euro),
             title: const Text('Cena'),
-            subtitle: Text('${tura.cena.toStringAsFixed(2)} € na osebo'),
+            subtitle: Text('${prikaziCeno(tura.cena)} na osebo'),
           ),
           const Divider(),
           Text(
-            'Termini',
+            'Izberi termin',
             style: Theme.of(context).textTheme.titleLarge,
           ),
-          ...termini.map(
-            (termin) => Card(
-              child: ListTile(
-                leading: const Icon(Icons.calendar_today_outlined),
-                title: Text(_oblikujTermin(termin)),
-              ),
+          const SizedBox(height: 8),
+          if (termini.isEmpty)
+            const Text('Ni prostih terminov.')
+          else
+            ...termini.map((termin) {
+              final prostaMesta = widget.store.prostaMesta(
+                termin.id,
+                termin.kapaciteta,
+              );
+
+              return Card(
+                child: ListTile(
+                  leading: Icon(
+                    _terminId == termin.id
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_off,
+                  ),
+                  title: Text(prikaziDatum(termin.zacetek)),
+                  subtitle: Text('Prosta mesta: $prostaMesta'),
+                  onTap: () {
+                    setState(() {
+                      _terminId = termin.id;
+                      _osebe = 1;
+                    });
+                  },
+                ),
+              );
+            }),
+          if (izbrani != null) ...[
+            const SizedBox(height: 16),
+            Text(
+              'Število oseb',
+              style: Theme.of(context).textTheme.titleMedium,
             ),
-          ),
+            Row(
+              children: [
+                IconButton(
+                  onPressed: _osebe > 1
+                      ? () => setState(() => _osebe--)
+                      : null,
+                  icon: const Icon(Icons.remove),
+                ),
+                Text('$_osebe'),
+                IconButton(
+                  onPressed: _osebe < prosta
+                      ? () => setState(() => _osebe++)
+                      : null,
+                  icon: const Icon(Icons.add),
+                ),
+              ],
+            ),
+            Text('Skupaj ${prikaziCeno(tura.cena * _osebe)}'),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: _busy ? null : _rezerviraj,
+              child: const Text('Pošlji rezervacijo'),
+            ),
+          ],
         ],
       ),
     );
   }
-}
-
-class _Tura {
-  const _Tura({
-    required this.naslov,
-    required this.mesto,
-    required this.kategorija,
-    required this.cena,
-    required this.trajanje,
-    required this.opis,
-  });
-
-  final String naslov;
-  final String mesto;
-  final String kategorija;
-  final double cena;
-  final int trajanje;
-  final String opis;
 }
