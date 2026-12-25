@@ -9,7 +9,9 @@ class RazisciZaslon extends StatefulWidget {
 
 class _RazisciZaslonState extends State<RazisciZaslon> {
   final _iskanje = TextEditingController();
+
   String _izbranaKategorija = 'Vse';
+  double _najvisjaCena = 30;
 
   static const _kategorije = [
     'Vse',
@@ -19,9 +21,9 @@ class _RazisciZaslonState extends State<RazisciZaslon> {
   ];
 
   static const _ture = [
-    _Tura('Sprehod po Ljubljani', 'Ljubljana', 'Zgodovina', 15),
-    _Tura('Pot ob Blejskem jezeru', 'Bled', 'Narava', 20),
-    _Tura('Okusi starega mesta', 'Maribor', 'Kulinarika', 18),
+    _Tura('Sprehod po Ljubljani', 'Ljubljana', 'Zgodovina', 15.0),
+    _Tura('Pot ob Blejskem jezeru', 'Bled', 'Narava', 20.0),
+    _Tura('Okusi starega mesta', 'Maribor', 'Kulinarika', 18.0),
   ];
 
   @override
@@ -43,7 +45,9 @@ class _RazisciZaslonState extends State<RazisciZaslon> {
           _izbranaKategorija == 'Vse' ||
           tura.kategorija == _izbranaKategorija;
 
-      return ustrezaIskanju && ustrezaKategoriji;
+      final ustrezaCeni = tura.cena <= _najvisjaCena;
+
+      return ustrezaIskanju && ustrezaKategoriji && ustrezaCeni;
     }).toList();
 
     return Scaffold(
@@ -78,7 +82,22 @@ class _RazisciZaslonState extends State<RazisciZaslon> {
               );
             }).toList(),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
+          Text(
+            'Najvišja cena: ${_najvisjaCena.toStringAsFixed(0)} €',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          Slider(
+            value: _najvisjaCena,
+            min: 10,
+            max: 30,
+            divisions: 4,
+            label: '${_najvisjaCena.toStringAsFixed(0)} €',
+            onChanged: (vrednost) {
+              setState(() => _najvisjaCena = vrednost);
+            },
+          ),
+          const SizedBox(height: 12),
           Text(
             'Objavljene ture',
             style: Theme.of(context).textTheme.titleLarge,
