@@ -9,7 +9,6 @@ class RazisciZaslon extends StatefulWidget {
 
 class _RazisciZaslonState extends State<RazisciZaslon> {
   final _iskanje = TextEditingController();
-
   String _izbranaKategorija = 'Vse';
   double _najvisjaCena = 30;
 
@@ -21,9 +20,30 @@ class _RazisciZaslonState extends State<RazisciZaslon> {
   ];
 
   static const _ture = [
-    _Tura('Sprehod po Ljubljani', 'Ljubljana', 'Zgodovina', 15.0),
-    _Tura('Pot ob Blejskem jezeru', 'Bled', 'Narava', 20.0),
-    _Tura('Okusi starega mesta', 'Maribor', 'Kulinarika', 18.0),
+    _Tura(
+      naslov: 'Sprehod po Ljubljani',
+      mesto: 'Ljubljana',
+      kategorija: 'Zgodovina',
+      cena: 15,
+      trajanje: 90,
+      opis: 'Sprehod po starem mestnem jedru in ob Ljubljanici.',
+    ),
+    _Tura(
+      naslov: 'Pot ob Blejskem jezeru',
+      mesto: 'Bled',
+      kategorija: 'Narava',
+      cena: 20,
+      trajanje: 120,
+      opis: 'Sprehod ob jezeru z razgledom na otok in grad.',
+    ),
+    _Tura(
+      naslov: 'Okusi starega mesta',
+      mesto: 'Maribor',
+      kategorija: 'Kulinarika',
+      cena: 18,
+      trajanje: 75,
+      opis: 'Spoznavanje lokalnih jedi in mestnega središča.',
+    ),
   ];
 
   @override
@@ -85,14 +105,12 @@ class _RazisciZaslonState extends State<RazisciZaslon> {
           const SizedBox(height: 16),
           Text(
             'Najvišja cena: ${_najvisjaCena.toStringAsFixed(0)} €',
-            style: Theme.of(context).textTheme.titleMedium,
           ),
           Slider(
             value: _najvisjaCena,
             min: 10,
             max: 30,
             divisions: 4,
-            label: '${_najvisjaCena.toStringAsFixed(0)} €',
             onChanged: (vrednost) {
               setState(() => _najvisjaCena = vrednost);
             },
@@ -104,10 +122,7 @@ class _RazisciZaslonState extends State<RazisciZaslon> {
           ),
           const SizedBox(height: 8),
           if (prikazaneTure.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 24),
-              child: Text('Ni tur, ki ustrezajo iskanju.'),
-            )
+            const Text('Ni tur, ki ustrezajo iskanju.')
           else
             ...prikazaneTure.map(
               (tura) => Card(
@@ -117,11 +132,14 @@ class _RazisciZaslonState extends State<RazisciZaslon> {
                     '${tura.mesto} · ${tura.kategorija} · '
                     '${tura.cena.toStringAsFixed(2)} € na osebo',
                   ),
-                  trailing: IconButton(
-                    tooltip: 'Podrobnosti',
-                    icon: const Icon(Icons.arrow_forward),
-                    onPressed: () => _prikaziPodrobnosti(context, tura),
-                  ),
+                  trailing: const Icon(Icons.arrow_forward),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => _PodrobnostiTure(tura: tura),
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
@@ -129,21 +147,76 @@ class _RazisciZaslonState extends State<RazisciZaslon> {
       ),
     );
   }
+}
 
-  void _prikaziPodrobnosti(BuildContext context, _Tura tura) {
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(tura.naslov),
-        content: Text(
-          '${tura.mesto}\n'
-          'Kategorija: ${tura.kategorija}\n'
-          'Cena: ${tura.cena.toStringAsFixed(2)} € na osebo',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Zapri'),
+class _PodrobnostiTure extends StatelessWidget {
+  const _PodrobnostiTure({required this.tura});
+
+  final _Tura tura;
+
+  String _oblikujTermin(DateTime datum) {
+    final dan = datum.day.toString().padLeft(2, '0');
+    final mesec = datum.month.toString().padLeft(2, '0');
+    return '$dan. $mesec. ${datum.year} ob 10:00';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final danes = DateTime.now();
+    final termini = List.generate(
+      3,
+      (index) => DateTime(
+        danes.year,
+        danes.month,
+        danes.day + index + 1,
+        10,
+      ),
+    );
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Podrobnosti ture')),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Text(
+            tura.naslov,
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+          const SizedBox(height: 12),
+          Text(tura.opis),
+          const SizedBox(height: 20),
+          ListTile(
+            leading: const Icon(Icons.location_on_outlined),
+            title: const Text('Mesto'),
+            subtitle: Text(tura.mesto),
+          ),
+          ListTile(
+            leading: const Icon(Icons.category_outlined),
+            title: const Text('Kategorija'),
+            subtitle: Text(tura.kategorija),
+          ),
+          ListTile(
+            leading: const Icon(Icons.schedule),
+            title: const Text('Trajanje'),
+            subtitle: Text('${tura.trajanje} minut'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.euro),
+            title: const Text('Cena'),
+            subtitle: Text('${tura.cena.toStringAsFixed(2)} € na osebo'),
+          ),
+          const Divider(),
+          Text(
+            'Termini',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          ...termini.map(
+            (termin) => Card(
+              child: ListTile(
+                leading: const Icon(Icons.calendar_today_outlined),
+                title: Text(_oblikujTermin(termin)),
+              ),
+            ),
           ),
         ],
       ),
@@ -152,10 +225,19 @@ class _RazisciZaslonState extends State<RazisciZaslon> {
 }
 
 class _Tura {
-  const _Tura(this.naslov, this.mesto, this.kategorija, this.cena);
+  const _Tura({
+    required this.naslov,
+    required this.mesto,
+    required this.kategorija,
+    required this.cena,
+    required this.trajanje,
+    required this.opis,
+  });
 
   final String naslov;
   final String mesto;
   final String kategorija;
   final double cena;
+  final int trajanje;
+  final String opis;
 }
