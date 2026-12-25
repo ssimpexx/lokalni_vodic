@@ -1,0 +1,595 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:cryptography/cryptography.dart';
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+String prikaziDatum(DateTime datum) {
+  final dan = datum.day.toString().padLeft(2, '0');
+  final mesec = datum.month.toString().padLeft(2, '0');
+  final ura = datum.hour.toString().padLeft(2, '0');
+  final minuta = datum.minute.toString().padLeft(2, '0');
+
+  return '$dan. $mesec. ${datum.year} ob $ura:$minuta';
+}
+
+String prikaziCeno(double cena) {
+  return '${cena.toStringAsFixed(2).replaceAll('.', ',')} €';
+}
+
+String opisNapake(Object napaka) {
+  return napaka.toString().replaceFirst('Exception: ', '');
+}
+
+class Uporabnik {
+  const Uporabnik({
+    required this.id,
+    required this.ime,
+    required this.email,
+    required this.vloga,
+    required this.salt,
+    required this.hash,
+  });
+
+  final String id;
+  final String ime;
+  final String email;
+  final String vloga;
+  final String salt;
+  final String hash;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'ime': ime,
+    'email': email,
+    'vloga': vloga,
+    'salt': salt,
+    'hash': hash,
+  };
+
+  factory Uporabnik.fromJson(Map<String, dynamic> json) {
+    return Uporabnik(
+      id: json['id'] as String,
+      ime: json['ime'] as String,
+      email: json['email'] as String,
+      vloga: json['vloga'] as String,
+      salt: json['salt'] as String,
+      hash: json['hash'] as String,
+    );
+  }
+}
+
+class Termin {
+  const Termin({
+    required this.id,
+    required this.zacetek,
+    required this.kapaciteta,
+  });
+
+  final String id;
+  final DateTime zacetek;
+  final int kapaciteta;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'zacetek': zacetek.toIso8601String(),
+    'kapaciteta': kapaciteta,
+  };
+
+  factory Termin.fromJson(Map<String, dynamic> json) {
+    return Termin(
+      id: json['id'] as String,
+      zacetek: DateTime.parse(json['zacetek'] as String),
+      kapaciteta: json['kapaciteta'] as int,
+    );
+  }
+}
+
+class Tura {
+  Tura({
+    required this.id,
+    required this.vodnikId,
+    required this.naslov,
+    required this.mesto,
+    required this.kategorija,
+    required this.cena,
+    required this.trajanje,
+    required this.opis,
+    required this.termini,
+  });
+
+  final String id;
+  String vodnikId;
+  final String naslov;
+  final String mesto;
+  final String kategorija;
+  final double cena;
+  final int trajanje;
+  final String opis;
+  final List<Termin> termini;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'vodnikId': vodnikId,
+    'naslov': naslov,
+    'mesto': mesto,
+    'kategorija': kategorija,
+    'cena': cena,
+    'trajanje': trajanje,
+    'opis': opis,
+    'termini': termini.map((termin) => termin.toJson()).toList(),
+  };
+
+  factory Tura.fromJson(Map<String, dynamic> json) {
+    return Tura(
+      id: json['id'] as String,
+      vodnikId: json['vodnikId'] as String,
+      naslov: json['naslov'] as String,
+      mesto: json['mesto'] as String,
+      kategorija: json['kategorija'] as String,
+      cena: (json['cena'] as num).toDouble(),
+      trajanje: json['trajanje'] as int,
+      opis: json['opis'] as String,
+      termini: (json['termini'] as List)
+          .map((item) => Termin.fromJson(item as Map<String, dynamic>))
+          .toList(),
+    );
+  }
+}
+
+class Rezervacija {
+  Rezervacija({
+    required this.id,
+    required this.uporabnikId,
+    required this.turaId,
+    required this.terminId,
+    required this.osebe,
+    required this.skupaj,
+    required this.status,
+  });
+
+  final String id;
+  final String uporabnikId;
+  final String turaId;
+  final String terminId;
+  final int osebe;
+  final double skupaj;
+  String status;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'uporabnikId': uporabnikId,
+    'turaId': turaId,
+    'terminId': terminId,
+    'osebe': osebe,
+    'skupaj': skupaj,
+    'status': status,
+  };
+
+  factory Rezervacija.fromJson(Map<String, dynamic> json) {
+    return Rezervacija(
+      id: json['id'] as String,
+      uporabnikId: json['uporabnikId'] as String,
+      turaId: json['turaId'] as String,
+      terminId: json['terminId'] as String,
+      osebe: json['osebe'] as int,
+      skupaj: (json['skupaj'] as num).toDouble(),
+      status: json['status'] as String,
+    );
+  }
+}
+
+class StatusRezervacije {
+  static const caka = 'Čaka na potrditev';
+  static const potrjena = 'Potrjena';
+  static const zavrnjena = 'Zavrnjena';
+  static const preklicana = 'Preklicana';
+}
+
+class AppStore extends ChangeNotifier {
+  AppStore._(this._prefs);
+
+  final SharedPreferences _prefs;
+  static const _kljuc = 'lokalni_vodic_v1';
+
+  final List<Uporabnik> uporabniki = [];
+  final List<Tura> ture = [];
+  final List<Rezervacija> rezervacije = [];
+
+  String? _trenutniId;
+
+  Uporabnik? get trenutniUporabnik {
+    for (final uporabnik in uporabniki) {
+      if (uporabnik.id == _trenutniId) return uporabnik;
+    }
+    return null;
+  }
+
+  String _novId() {
+    final random = Random.secure();
+    return base64UrlEncode(
+      List<int>.generate(18, (_) => random.nextInt(256)),
+    );
+  }
+
+  static Future<AppStore> open() async {
+    final prefs = await SharedPreferences.getInstance();
+    final store = AppStore._(prefs);
+    final raw = prefs.getString(_kljuc);
+
+    if (raw == null) {
+      store._dodajVzoreneTure();
+      await store._shrani();
+      return store;
+    }
+
+    final json = jsonDecode(raw) as Map<String, dynamic>;
+
+    store.uporabniki.addAll(
+      (json['uporabniki'] as List).map(
+        (item) => Uporabnik.fromJson(item as Map<String, dynamic>),
+      ),
+    );
+
+    store.ture.addAll(
+      (json['ture'] as List).map(
+        (item) => Tura.fromJson(item as Map<String, dynamic>),
+      ),
+    );
+
+    store.rezervacije.addAll(
+      (json['rezervacije'] as List).map(
+        (item) => Rezervacija.fromJson(item as Map<String, dynamic>),
+      ),
+    );
+
+    store._trenutniId = json['trenutniId'] as String?;
+    return store;
+  }
+
+  Future<void> _shrani() async {
+    final raw = jsonEncode({
+      'uporabniki': uporabniki.map((u) => u.toJson()).toList(),
+      'ture': ture.map((t) => t.toJson()).toList(),
+      'rezervacije': rezervacije.map((r) => r.toJson()).toList(),
+      'trenutniId': _trenutniId,
+    });
+
+    final uspeh = await _prefs.setString(_kljuc, raw);
+    if (!uspeh) {
+      throw Exception('Podatkov ni bilo mogoče shraniti.');
+    }
+
+    notifyListeners();
+  }
+
+  Future<String> _izracunajHash(String geslo, String salt) async {
+    final algoritem = Pbkdf2(
+      macAlgorithm: Hmac.sha256(),
+      iterations: 100000,
+      bits: 256,
+    );
+
+    final kljuc = await algoritem.deriveKey(
+      secretKey: SecretKey(utf8.encode(geslo)),
+      nonce: base64Decode(salt),
+    );
+
+    return base64Encode(await kljuc.extractBytes());
+  }
+
+  Future<void> registracija({
+    required String ime,
+    required String email,
+    required String geslo,
+    required String vloga,
+  }) async {
+    final naslov = email.trim().toLowerCase();
+
+    if (ime.trim().isEmpty ||
+        !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(naslov) ||
+        geslo.length < 6 ||
+        !['Turist', 'Vodnik'].contains(vloga)) {
+      throw Exception('Preveri vnesene podatke.');
+    }
+
+    if (uporabniki.any((u) => u.email == naslov)) {
+      throw Exception('Račun s tem e-poštnim naslovom že obstaja.');
+    }
+
+    final random = Random.secure();
+    final salt = base64Encode(
+      List<int>.generate(16, (_) => random.nextInt(256)),
+    );
+    final hash = await _izracunajHash(geslo, salt);
+
+    final uporabnik = Uporabnik(
+      id: _novId(),
+      ime: ime.trim(),
+      email: naslov,
+      vloga: vloga,
+      salt: salt,
+      hash: hash,
+    );
+
+    uporabniki.add(uporabnik);
+    _trenutniId = uporabnik.id;
+
+    if (vloga == 'Vodnik') {
+      for (final tura in ture.where((t) => t.vodnikId == 'demo')) {
+        tura.vodnikId = uporabnik.id;
+      }
+    }
+
+    await _shrani();
+  }
+
+  Future<void> prijava(String email, String geslo) async {
+    final naslov = email.trim().toLowerCase();
+    Uporabnik? najden;
+
+    for (final uporabnik in uporabniki) {
+      if (uporabnik.email == naslov) {
+        najden = uporabnik;
+        break;
+      }
+    }
+
+    if (najden == null) {
+      throw Exception('E-poštni naslov ali geslo ni pravilno.');
+    }
+
+    final hash = await _izracunajHash(geslo, najden.salt);
+
+    if (hash != najden.hash) {
+      throw Exception('E-poštni naslov ali geslo ni pravilno.');
+    }
+
+    _trenutniId = najden.id;
+    await _shrani();
+  }
+
+  Future<void> odjava() async {
+    _trenutniId = null;
+    await _shrani();
+  }
+
+  Tura? najdiTuro(String id) {
+    for (final tura in ture) {
+      if (tura.id == id) return tura;
+    }
+    return null;
+  }
+
+  Termin? najdiTermin(Tura tura, String id) {
+    for (final termin in tura.termini) {
+      if (termin.id == id) return termin;
+    }
+    return null;
+  }
+
+  int prostaMesta(String terminId, int kapaciteta) {
+    final zasedeno = rezervacije.where((r) {
+      return r.terminId == terminId &&
+          (r.status == StatusRezervacije.caka ||
+              r.status == StatusRezervacije.potrjena);
+    }).fold<int>(0, (vsota, r) => vsota + r.osebe);
+
+    return max(0, kapaciteta - zasedeno);
+  }
+
+  Future<void> rezerviraj(
+    String turaId,
+    String terminId,
+    int osebe,
+  ) async {
+    final uporabnik = trenutniUporabnik;
+    if (uporabnik == null || uporabnik.vloga != 'Turist') {
+      throw Exception('Za rezervacijo potrebuješ račun turista.');
+    }
+
+    final tura = najdiTuro(turaId);
+    if (tura == null) throw Exception('Tura ne obstaja.');
+
+    final termin = najdiTermin(tura, terminId);
+    if (termin == null || !termin.zacetek.isAfter(DateTime.now())) {
+      throw Exception('Termin ni več na voljo.');
+    }
+
+    if (osebe < 1 ||
+        osebe > prostaMesta(termin.id, termin.kapaciteta)) {
+      throw Exception('Ni dovolj prostih mest.');
+    }
+
+    final obstaja = rezervacije.any((r) {
+      return r.uporabnikId == uporabnik.id &&
+          r.terminId == termin.id &&
+          (r.status == StatusRezervacije.caka ||
+              r.status == StatusRezervacije.potrjena);
+    });
+
+    if (obstaja) {
+      throw Exception('Ta termin si že rezerviral.');
+    }
+
+    rezervacije.add(
+      Rezervacija(
+        id: _novId(),
+        uporabnikId: uporabnik.id,
+        turaId: tura.id,
+        terminId: termin.id,
+        osebe: osebe,
+        skupaj: tura.cena * osebe,
+        status: StatusRezervacije.caka,
+      ),
+    );
+
+    await _shrani();
+  }
+
+  Future<void> preklici(String id) async {
+    final rezervacija = rezervacije.firstWhere((r) => r.id == id);
+
+    if (rezervacija.uporabnikId != trenutniUporabnik?.id ||
+        ![
+          StatusRezervacije.caka,
+          StatusRezervacije.potrjena,
+        ].contains(rezervacija.status)) {
+      throw Exception('Rezervacije ni mogoče preklicati.');
+    }
+
+    rezervacija.status = StatusRezervacije.preklicana;
+    await _shrani();
+  }
+
+  Future<void> odloci(String id, bool potrdi) async {
+    final rezervacija = rezervacije.firstWhere((r) => r.id == id);
+    final tura = najdiTuro(rezervacija.turaId);
+    final uporabnik = trenutniUporabnik;
+
+    if (uporabnik == null ||
+        uporabnik.vloga != 'Vodnik' ||
+        tura?.vodnikId != uporabnik.id ||
+        rezervacija.status != StatusRezervacije.caka) {
+      throw Exception('Zahtevka ni mogoče obdelati.');
+    }
+
+    rezervacija.status = potrdi
+        ? StatusRezervacije.potrjena
+        : StatusRezervacije.zavrnjena;
+
+    await _shrani();
+  }
+
+  Future<void> dodajTuro({
+    required String naslov,
+    required String mesto,
+    required String kategorija,
+    required double cena,
+    required int trajanje,
+    required String opis,
+    required DateTime zacetek,
+    required int kapaciteta,
+  }) async {
+    final uporabnik = trenutniUporabnik;
+
+    if (uporabnik == null || uporabnik.vloga != 'Vodnik') {
+      throw Exception('Turo lahko doda samo vodnik.');
+    }
+
+    if (naslov.trim().length < 3 ||
+        mesto.trim().isEmpty ||
+        opis.trim().isEmpty ||
+        !['Zgodovina', 'Narava', 'Kulinarika'].contains(kategorija) ||
+        !cena.isFinite ||
+        cena <= 0 ||
+        trajanje < 1 ||
+        kapaciteta < 1 ||
+        !zacetek.isAfter(DateTime.now())) {
+      throw Exception('Preveri podatke o turi in terminu.');
+    }
+
+    ture.add(
+      Tura(
+        id: _novId(),
+        vodnikId: uporabnik.id,
+        naslov: naslov.trim(),
+        mesto: mesto.trim(),
+        kategorija: kategorija,
+        cena: cena,
+        trajanje: trajanje,
+        opis: opis.trim(),
+        termini: [
+          Termin(
+            id: _novId(),
+            zacetek: zacetek,
+            kapaciteta: kapaciteta,
+          ),
+        ],
+      ),
+    );
+
+    await _shrani();
+  }
+
+  Future<void> dodajTermin(
+    String turaId,
+    DateTime zacetek,
+    int kapaciteta,
+  ) async {
+    final tura = najdiTuro(turaId);
+
+    if (tura == null ||
+        trenutniUporabnik?.vloga != 'Vodnik' ||
+        tura.vodnikId != trenutniUporabnik?.id ||
+        kapaciteta < 1 ||
+        !zacetek.isAfter(DateTime.now())) {
+      throw Exception('Termina ni mogoče dodati.');
+    }
+
+    tura.termini.add(
+      Termin(
+        id: _novId(),
+        zacetek: zacetek,
+        kapaciteta: kapaciteta,
+      ),
+    );
+
+    await _shrani();
+  }
+
+  void _dodajVzoreneTure() {
+    final danes = DateTime.now();
+
+    List<Termin> termini() => List.generate(
+      3,
+      (i) => Termin(
+        id: _novId(),
+        zacetek: DateTime(
+          danes.year,
+          danes.month,
+          danes.day + i + 1,
+          10,
+        ),
+        kapaciteta: 10,
+      ),
+    );
+
+    ture.addAll([
+      Tura(
+        id: _novId(),
+        vodnikId: 'demo',
+        naslov: 'Sprehod po Ljubljani',
+        mesto: 'Ljubljana',
+        kategorija: 'Zgodovina',
+        cena: 15,
+        trajanje: 90,
+        opis: 'Sprehod po starem mestnem jedru in ob Ljubljanici.',
+        termini: termini(),
+      ),
+      Tura(
+        id: _novId(),
+        vodnikId: 'demo',
+        naslov: 'Pot ob Blejskem jezeru',
+        mesto: 'Bled',
+        kategorija: 'Narava',
+        cena: 20,
+        trajanje: 120,
+        opis: 'Sprehod ob jezeru z razgledom na otok in grad.',
+        termini: termini(),
+      ),
+      Tura(
+        id: _novId(),
+        vodnikId: 'demo',
+        naslov: 'Okusi starega mesta',
+        mesto: 'Maribor',
+        kategorija: 'Kulinarika',
+        cena: 18,
+        trajanje: 75,
+        opis: 'Spoznavanje lokalnih jedi in mestnega središča.',
+        termini: termini(),
+      ),
+    ]);
+  }
+}
