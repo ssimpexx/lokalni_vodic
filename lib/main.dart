@@ -8,6 +8,7 @@ import 'screens/guide_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+
   runApp(const LokalniVodicApp());
 }
 
@@ -26,6 +27,11 @@ class _LokalniVodicAppState extends State<LokalniVodicApp> {
     return MaterialApp(
       title: 'Lokalni vodič',
       debugShowCheckedModeBanner: false,
+      locale: const Locale('sl'),
+      supportedLocales: const [
+        Locale('sl'),
+      ],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
           seedColor: const Color(0xFF245642),
@@ -38,10 +44,13 @@ class _LokalniVodicAppState extends State<LokalniVodicApp> {
           if (snapshot.hasError) {
             return Scaffold(
               body: Center(
-                child: Text(
-                  'Podatkov ni bilo mogoče naložiti.\n'
-                  '${snapshot.error}',
-                  textAlign: TextAlign.center,
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    'Podatkov ni bilo mogoče naložiti.\n'
+                    '${opisNapake(snapshot.error!)}',
+                    textAlign: TextAlign.center,
+                  ),
                 ),
               ),
             );
@@ -49,7 +58,9 @@ class _LokalniVodicAppState extends State<LokalniVodicApp> {
 
           if (!snapshot.hasData) {
             return const Scaffold(
-              body: Center(child: CircularProgressIndicator()),
+              body: Center(
+                child: CircularProgressIndicator(),
+              ),
             );
           }
 
@@ -77,7 +88,10 @@ class _LokalniVodicAppState extends State<LokalniVodicApp> {
 }
 
 class GlavniZaslon extends StatefulWidget {
-  const GlavniZaslon({super.key, required this.store});
+  const GlavniZaslon({
+    super.key,
+    required this.store,
+  });
 
   final AppStore store;
 
@@ -114,8 +128,12 @@ class _GlavniZaslonState extends State<GlavniZaslon> {
         },
         destinations: [
           NavigationDestination(
-            icon: Icon(vodnik ? Icons.map_outlined : Icons.explore_outlined),
-            selectedIcon: Icon(vodnik ? Icons.map : Icons.explore),
+            icon: Icon(
+              vodnik ? Icons.map_outlined : Icons.explore_outlined,
+            ),
+            selectedIcon: Icon(
+              vodnik ? Icons.map : Icons.explore,
+            ),
             label: vodnik ? 'Moje ture' : 'Razišči',
           ),
           const NavigationDestination(
@@ -135,16 +153,33 @@ class _GlavniZaslonState extends State<GlavniZaslon> {
 }
 
 class ProfilZaslon extends StatelessWidget {
-  const ProfilZaslon({super.key, required this.store});
+  const ProfilZaslon({
+    super.key,
+    required this.store,
+  });
 
   final AppStore store;
+
+  Future<void> _odjava(BuildContext context) async {
+    try {
+      await store.odjava();
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(opisNapake(e))),
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final uporabnik = store.trenutniUporabnik!;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Profil')),
+      appBar: AppBar(
+        title: const Text('Profil'),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -155,24 +190,31 @@ class ProfilZaslon extends StatelessWidget {
               ),
               title: Text(uporabnik.ime),
               subtitle: Text(
-                '${uporabnik.email}\nVloga ${uporabnik.vloga}',
+                '${uporabnik.email}\n'
+                'Vloga: ${uporabnik.vloga}',
               ),
               isThreeLine: true,
             ),
           ),
           const SizedBox(height: 16),
+          if (uporabnik.vloga == 'Vodnik') ...[
+            OutlinedButton.icon(
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => OceneVodnikaZaslon(
+                      store: store,
+                    ),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.star_outline),
+              label: const Text('Ocene'),
+            ),
+            const SizedBox(height: 12),
+          ],
           OutlinedButton.icon(
-            onPressed: () async {
-              try {
-                await store.odjava();
-              } catch (e) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(opisNapake(e))),
-                  );
-                }
-              }
-            },
+            onPressed: () => _odjava(context),
             icon: const Icon(Icons.logout),
             label: const Text('Odjava'),
           ),

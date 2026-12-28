@@ -1,17 +1,52 @@
-# lokalni_vodic
+# Lokalni vodič
 
-A new Flutter project.
+Flutter aplikacija za iskanje in rezervacijo lokalnih turističnih tur.
 
-## Getting Started
+## Člana projekta
 
-This project is a starting point for a Flutter application.
+- Siniša Savić
+- Marija Trpkova
 
-A few resources to get you started if this is your first Flutter project:
+## Funkcionalnosti
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+### Turist
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+- Registracija in prijava
+- Iskanje tur po mestu in naslovu
+- Filtriranje po kategoriji, ceni in datumu
+- Pregled podrobnosti in prostih terminov
+- Rezervacija mest s simuliranim plačilom
+- Pregled in preklic prihodnjih rezervacij
+- Ocenjevanje zaključenih tur
+
+### Vodnik
+
+- Objava in urejanje tur
+- Dodajanje in urejanje terminov
+- Določanje kapacitete
+- Potrjevanje in zavračanje rezervacij
+- Pregled ocen
+
+## Lokalno shranjevanje
+
+Podatki se shranjujejo lokalno s paketom shared_preferences.
+Aplikacija za delovanje ne potrebuje povezave s Firebase.
+
+Podatki so vezani na posamezno napravo oziroma brskalnik.
+Plačilo je simulirano.
+
+## Zagon
+
+```bash
+flutter pub get
+flutter run -d chrome
+```
+
+## Android APK
+
+```bash
+flutter build apk --debug
+```
+
+APK se ustvari v mapi
+`build/app/outputs/flutter-apk/app-debug.apk`.
