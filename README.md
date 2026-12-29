@@ -50,3 +50,10 @@ flutter build apk --debug
 
 APK se ustvari v mapi
 `build/app/outputs/flutter-apk/app-debug.apk`.
+
+## Dokumentacija
+
+[Celotna funkcionalna specifikacija](docs/SPECIFIKACIJA.md)
+
+Specifikacija vsebuje uporabniške zahteve, podatkovni model,
+arhitekturo, skice zaslonov in scenarije preverjanja.
