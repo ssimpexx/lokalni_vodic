@@ -2,10 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_store.dart';
 
-Future<DateTime?> izberiDatum(
-  BuildContext context, {
-  DateTime? zacetni,
-}) async {
+Future<DateTime?> izberiDatum(BuildContext context, {DateTime? zacetni}) async {
   final danes = DateTime.now();
   final prvi = DateTime(danes.year, danes.month, danes.day);
   final zadnji = DateTime(danes.year + 2, 12, 31);
@@ -33,27 +30,17 @@ Future<DateTime?> izberiDatum(
 
   if (ura == null) return null;
 
-  return DateTime(
-    datum.year,
-    datum.month,
-    datum.day,
-    ura.hour,
-    ura.minute,
-  );
+  return DateTime(datum.year, datum.month, datum.day, ura.hour, ura.minute);
 }
 
 void _prikaziNapako(BuildContext context, Object napaka) {
   if (!context.mounted) return;
 
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text(opisNapake(napaka))),
-  );
+  ScaffoldMessenger.of(context)
+      .showSnackBar(SnackBar(content: Text(opisNapake(napaka))));
 }
 
-Future<bool> _potrdiOdstranitev(
-  BuildContext context,
-  String besedilo,
-) async {
+Future<bool> _potrdiOdstranitev(BuildContext context, String besedilo) async {
   return await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -79,10 +66,7 @@ class VodicZaslon extends StatelessWidget {
 
   final AppStore store;
 
-  Future<void> _odstraniTuro(
-    BuildContext context,
-    Tura tura,
-  ) async {
+  Future<void> _odstraniTuro(BuildContext context, Tura tura) async {
     final potrjeno = await _potrdiOdstranitev(
       context,
       'Želiš odstraniti turo ${tura.naslov}?',
@@ -116,27 +100,21 @@ class VodicZaslon extends StatelessWidget {
     }
   }
 
-  void _urediTermin(
-    BuildContext context,
-    Tura tura, [
-    Termin? termin,
-  ]) {
+  void _urediTermin(BuildContext context, Tura tura, [Termin? termin]) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => TerminObrazec(
-          store: store,
-          tura: tura,
-          termin: termin,
-        ),
+        builder: (_) => TerminObrazec(store: store, tura: tura, termin: termin),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final ture = store.ture.where(
-      (t) => t.vodnikId == store.trenutniUporabnik?.id,
-    ).toList();
+    final vzorci = store.ture.where((t) => t.vodnikId == 'demo').toList();
+
+    final ture = store.ture
+        .where((t) => t.vodnikId == store.trenutniUporabnik?.id)
+        .toList();
 
     return Scaffold(
       appBar: AppBar(title: const Text('Moje ture')),
@@ -154,8 +132,32 @@ class VodicZaslon extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          if (ture.isEmpty)
-            const Text('Za zdaj nimaš objavljenih tur.'),
+          if (vzorci.isNotEmpty) ...[
+            Text('Vzorčne ture', style: Theme.of(context).textTheme.titleLarge),
+            const Text('Izberi posamezno vzorčno turo za predstavitev.'),
+            ...vzorci.map(
+              (tura) => Card(
+                child: ListTile(
+                  title: Text(tura.naslov),
+                  subtitle: Text('${tura.mesto} · ${prikaziCeno(tura.cena)}'),
+                  trailing: TextButton(
+                    onPressed: () async {
+                      try {
+                        await store.prevzemiVzorenoTuro(tura.id);
+                      } catch (e) {
+                        if (context.mounted) {
+                          _prikaziNapako(context, e);
+                        }
+                      }
+                    },
+                    child: const Text('Prevzemi'),
+                  ),
+                ),
+              ),
+            ),
+            const Divider(),
+          ],
+          if (ture.isEmpty) const Text('Za zdaj nimaš objavljenih tur.'),
           ...ture.map(
             (tura) => Card(
               child: Padding(
@@ -177,10 +179,8 @@ class VodicZaslon extends StatelessWidget {
                           onPressed: () {
                             Navigator.of(context).push(
                               MaterialPageRoute<void>(
-                                builder: (_) => NovaTuraZaslon(
-                                  store: store,
-                                  tura: tura,
-                                ),
+                                builder: (_) =>
+                                    NovaTuraZaslon(store: store, tura: tura),
                               ),
                             );
                           },
@@ -247,11 +247,7 @@ class VodicZaslon extends StatelessWidget {
 }
 
 class NovaTuraZaslon extends StatefulWidget {
-  const NovaTuraZaslon({
-    super.key,
-    required this.store,
-    this.tura,
-  });
+  const NovaTuraZaslon({super.key, required this.store, this.tura});
 
   final AppStore store;
   final Tura? tura;
@@ -348,9 +344,8 @@ class _NovaTuraZaslonState extends State<NovaTuraZaslon> {
     if (_busy || !_form.currentState!.validate()) return;
 
     if (widget.tura == null && _datum == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Izberi datum in uro.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Izberi datum in uro.')));
       return;
     }
 
@@ -396,9 +391,7 @@ class _NovaTuraZaslonState extends State<NovaTuraZaslon> {
     final urejanje = widget.tura != null;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(urejanje ? 'Uredi turo' : 'Nova tura'),
-      ),
+      appBar: AppBar(title: Text(urejanje ? 'Uredi turo' : 'Nova tura')),
       body: Form(
         key: _form,
         child: ListView(
@@ -416,14 +409,8 @@ class _NovaTuraZaslonState extends State<NovaTuraZaslon> {
                 border: OutlineInputBorder(),
               ),
               items: const [
-                DropdownMenuItem(
-                  value: 'Zgodovina',
-                  child: Text('Zgodovina'),
-                ),
-                DropdownMenuItem(
-                  value: 'Narava',
-                  child: Text('Narava'),
-                ),
+                DropdownMenuItem(value: 'Zgodovina', child: Text('Zgodovina')),
+                DropdownMenuItem(value: 'Narava', child: Text('Narava')),
                 DropdownMenuItem(
                   value: 'Kulinarika',
                   child: Text('Kulinarika'),
@@ -503,9 +490,8 @@ class _TerminObrazecState extends State<TerminObrazec> {
     if (_busy || !_form.currentState!.validate()) return;
 
     if (_datum == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Izberi datum in uro.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Izberi datum in uro.')));
       return;
     }
 

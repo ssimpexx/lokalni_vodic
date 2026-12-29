@@ -3,10 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_store.dart';
 
 class RezervacijeZaslon extends StatelessWidget {
-  const RezervacijeZaslon({
-    super.key,
-    required this.store,
-  });
+  const RezervacijeZaslon({super.key, required this.store});
 
   final AppStore store;
 
@@ -18,24 +15,18 @@ class RezervacijeZaslon extends StatelessWidget {
       await dejanje();
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(opisNapake(e))),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(opisNapake(e))));
       }
     }
   }
 
-  Future<void> _preklici(
-    BuildContext context,
-    String id,
-  ) async {
+  Future<void> _preklici(BuildContext context, String id) async {
     final potrjeno = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Preklic rezervacije'),
-        content: const Text(
-          'Želiš preklicati rezervacijo?',
-        ),
+        content: const Text('Želiš preklicati rezervacijo?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -61,23 +52,16 @@ class RezervacijeZaslon extends StatelessWidget {
 
     final seznam = store.rezervacije.where((r) {
       if (vodnik) {
-        return store.najdiTuro(r.turaId)?.vodnikId ==
-            uporabnik.id;
+        return store.najdiTuro(r.turaId)?.vodnikId == uporabnik.id;
       }
 
       return r.uporabnikId == uporabnik.id;
     }).toList();
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          vodnik ? 'Rezervacije' : 'Moje rezervacije',
-        ),
-      ),
+      appBar: AppBar(title: Text(vodnik ? 'Rezervacije' : 'Moje rezervacije')),
       body: seznam.isEmpty
-          ? const Center(
-              child: Text('Ni rezervacij.'),
-            )
+          ? const Center(child: Text('Ni rezervacij.'))
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
@@ -88,26 +72,19 @@ class RezervacijeZaslon extends StatelessWidget {
                     return const SizedBox.shrink();
                   }
 
-                  final termin = store.najdiTermin(
-                    tura,
-                    r.terminId,
-                  );
+                  final termin = store.najdiTermin(tura, r.terminId);
 
                   if (termin == null) {
                     return const SizedBox.shrink();
                   }
 
-                  final prihodnji = termin.zacetek.isAfter(
-                    DateTime.now(),
-                  );
+                  final prihodnji = termin.zacetek.isAfter(DateTime.now());
 
                   final konec = termin.zacetek.add(
                     Duration(minutes: tura.trajanje),
                   );
 
-                  final koncan = !DateTime.now().isBefore(
-                    konec,
-                  );
+                  final koncan = !DateTime.now().isBefore(konec);
 
                   final ocenjena = store.ocene.any(
                     (o) => o.rezervacijaId == r.id,
@@ -121,62 +98,43 @@ class RezervacijeZaslon extends StatelessWidget {
                     child: Padding(
                       padding: const EdgeInsets.all(16),
                       child: Column(
-                        crossAxisAlignment:
-                            CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             tura.naslov,
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleLarge,
+                            style: Theme.of(context).textTheme.titleLarge,
                           ),
                           const SizedBox(height: 8),
-                          Text(
-                            prikaziDatum(termin.zacetek),
-                          ),
+                          Text(prikaziDatum(termin.zacetek)),
                           Text('Število oseb ${r.osebe}'),
-                          Text(
-                            'Skupaj ${prikaziCeno(r.skupaj)}',
-                          ),
-                          Text('Status ${r.status}'),
-                          if (r.status ==
-                                  StatusRezervacije.zavrnjena ||
-                              r.status ==
-                                  StatusRezervacije.preklicana)
+                          Text('Skupaj ${prikaziCeno(r.skupaj)}'),
+                          Text('Status ${r.status.oznaka}'),
+                          if (r.status == StatusRezervacije.zavrnjena ||
+                              r.status == StatusRezervacije.preklicana)
                             const Text('Simulirano vračilo'),
                           const SizedBox(height: 12),
                           if (!vodnik && prihodnji && aktivna)
                             OutlinedButton(
-                              onPressed: () =>
-                                  _preklici(context, r.id),
-                              child: const Text(
-                                'Prekliči rezervacijo',
-                              ),
+                              onPressed: () => _preklici(context, r.id),
+                              child: const Text('Prekliči rezervacijo'),
                             ),
                           if (vodnik &&
                               prihodnji &&
-                              r.status ==
-                                  StatusRezervacije.caka)
+                              r.status == StatusRezervacije.caka)
                             Wrap(
                               spacing: 8,
                               children: [
                                 FilledButton(
                                   onPressed: () => _izvedi(
                                     context,
-                                    () => store.odloci(
-                                      r.id,
-                                      true,
-                                    ),
+                                    () => store.odloci(r.id, true),
                                   ),
                                   child: const Text('Potrdi'),
                                 ),
                                 OutlinedButton(
                                   onPressed: () => _izvedi(
                                     context,
-                                    () => store.odloci(
-                                      r.id,
-                                      false,
-                                    ),
+                                    () => store.odloci(r.id, false),
                                   ),
                                   child: const Text('Zavrni'),
                                 ),
@@ -184,8 +142,7 @@ class RezervacijeZaslon extends StatelessWidget {
                             ),
                           if (!vodnik &&
                               koncan &&
-                              r.status ==
-                                  StatusRezervacije.potrjena &&
+                              r.status == StatusRezervacije.potrjena &&
                               !ocenjena)
                             FilledButton.icon(
                               onPressed: () {
@@ -200,8 +157,7 @@ class RezervacijeZaslon extends StatelessWidget {
                               icon: const Icon(Icons.star),
                               label: const Text('Oceni turo'),
                             ),
-                          if (ocenjena)
-                            const Text('Tura je ocenjena.'),
+                          if (ocenjena) const Text('Tura je ocenjena.'),
                         ],
                       ),
                     ),
@@ -214,10 +170,7 @@ class RezervacijeZaslon extends StatelessWidget {
 }
 
 class _OcenaDialog extends StatefulWidget {
-  const _OcenaDialog({
-    required this.store,
-    required this.rezervacijaId,
-  });
+  const _OcenaDialog({required this.store, required this.rezervacijaId});
 
   final AppStore store;
   final String rezervacijaId;
@@ -266,10 +219,8 @@ class _OcenaDialogState extends State<_OcenaDialog> {
             value: _zvezdice,
             items: List.generate(
               5,
-              (i) => DropdownMenuItem(
-                value: i + 1,
-                child: Text('${i + 1} / 5'),
-              ),
+              (i) =>
+                  DropdownMenuItem(value: i + 1, child: Text('${i + 1} / 5')),
             ),
             onChanged: (v) {
               if (v != null) {
@@ -291,9 +242,7 @@ class _OcenaDialogState extends State<_OcenaDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: _busy
-              ? null
-              : () => Navigator.of(context).pop(),
+          onPressed: _busy ? null : () => Navigator.of(context).pop(),
           child: const Text('Prekliči'),
         ),
         FilledButton(
@@ -306,10 +255,7 @@ class _OcenaDialogState extends State<_OcenaDialog> {
 }
 
 class OceneVodnikaZaslon extends StatelessWidget {
-  const OceneVodnikaZaslon({
-    super.key,
-    required this.store,
-  });
+  const OceneVodnikaZaslon({super.key, required this.store});
 
   final AppStore store;
 
@@ -319,17 +265,12 @@ class OceneVodnikaZaslon extends StatelessWidget {
 
     final ocene = store.ocene.where((o) {
       final tura = store.najdiTuro(o.turaId);
-      return uporabnik?.vloga == 'Vodnik' &&
-          tura?.vodnikId == uporabnik?.id;
+      return uporabnik?.vloga == 'Vodnik' && tura?.vodnikId == uporabnik?.id;
     }).toList();
 
     final povprecje = ocene.isEmpty
         ? 0.0
-        : ocene.fold<int>(
-              0,
-              (vsota, o) => vsota + o.zvezdice,
-            ) /
-            ocene.length;
+        : ocene.fold<int>(0, (vsota, o) => vsota + o.zvezdice) / ocene.length;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Ocene')),

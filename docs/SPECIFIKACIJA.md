@@ -592,7 +592,7 @@ Podatki se pretvorijo v JSON in shranijo pod ključem `lokalni_vodic_v1`.
 
 Pri prvem zagonu aplikacija ustvari vzorčne ture in prihodnje termine.
 
-Prvi registrirani vodnik prevzame vzorčne ture, ki še nimajo dodeljenega vodnika.
+Vodnik lahko v razdelku Vzorčne ture prevzame posamezno nedodeljeno turo. Že dodeljene ture ostanejo pri svojem vodniku.
 
 Podatki ostanejo v lokalni namestitvi. Brisanje podatkov aplikacije ali podatkov brskalnika lahko izbriše tudi shranjene račune in rezervacije.
 
@@ -645,7 +645,7 @@ Pri shranjevanju se datum pretvori v besedilo v obliki ISO 8601.
 | `terminId` | String | Identifikator termina. |
 | `osebe` | int | Število rezerviranih mest. |
 | `skupaj` | double | Skupna cena ob rezervaciji. |
-| `status` | String | Trenutno stanje rezervacije. |
+| `status` | StatusRezervacije | Stanje rezervacije. V JSON se shrani stabilna koda. |
 
 ### 6.5 Ocena
 

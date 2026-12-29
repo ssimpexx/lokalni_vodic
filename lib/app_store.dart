@@ -19,7 +19,14 @@ String prikaziCeno(double cena) {
 }
 
 String opisNapake(Object napaka) {
-  return napaka.toString().replaceFirst('Exception: ', '');
+  if (napaka is StateError) {
+    return 'Zahtevanega podatka ni bilo mogoče najti.';
+  }
+
+  return napaka.toString().replaceFirst(
+    RegExp(r'^(Exception|FormatException):\s*'),
+    '',
+  );
 }
 
 class Uporabnik {
@@ -155,7 +162,7 @@ class Rezervacija {
   final String terminId;
   final int osebe;
   final double skupaj;
-  String status;
+  StatusRezervacije status;
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -164,7 +171,7 @@ class Rezervacija {
     'terminId': terminId,
     'osebe': osebe,
     'skupaj': skupaj,
-    'status': status,
+    'status': status.koda,
   };
 
   factory Rezervacija.fromJson(Map<String, dynamic> json) {
@@ -175,7 +182,7 @@ class Rezervacija {
       terminId: json['terminId'] as String,
       osebe: json['osebe'] as int,
       skupaj: (json['skupaj'] as num).toDouble(),
-      status: json['status'] as String,
+      status: StatusRezervacije.izZapisa(json['status'] as String),
     );
   }
 }
@@ -214,17 +221,42 @@ class Ocena {
   }
 }
 
-class StatusRezervacije {
-  static const caka = 'Čaka na potrditev';
-  static const potrjena = 'Potrjena';
-  static const zavrnjena = 'Zavrnjena';
-  static const preklicana = 'Preklicana';
+enum StatusRezervacije {
+  caka('caka', 'Čaka na potrditev'),
+  potrjena('potrjena', 'Potrjena'),
+  zavrnjena('zavrnjena', 'Zavrnjena'),
+  preklicana('preklicana', 'Preklicana');
+
+  const StatusRezervacije(this.koda, this.oznaka);
+
+  final String koda;
+  final String oznaka;
+
+  static StatusRezervacije izZapisa(String zapis) {
+    switch (zapis) {
+      case 'caka':
+      case 'Čaka na potrditev':
+        return caka;
+      case 'potrjena':
+      case 'Potrjena':
+        return potrjena;
+      case 'zavrnjena':
+      case 'Zavrnjena':
+        return zavrnjena;
+      case 'preklicana':
+      case 'Preklicana':
+        return preklicana;
+    }
+
+    throw FormatException('Neznan status rezervacije: $zapis');
+  }
 }
 
 class AppStore extends ChangeNotifier {
-  AppStore._(this._prefs);
+  AppStore._(this._prefs, this._zapis);
 
   final SharedPreferences _prefs;
+  final Future<bool> Function(String, String)? _zapis;
 
   static const _kljuc = 'lokalni_vodic_v1';
 
@@ -242,78 +274,243 @@ class AppStore extends ChangeNotifier {
     return null;
   }
 
+  Rezervacija _najdiRezervacijo(String id) {
+    for (final r in rezervacije) {
+      if (r.id == id) return r;
+    }
+
+    throw Exception('Rezervacija ne obstaja.');
+  }
+
+  Future<void> registracija({
+    required String ime,
+    required String email,
+    required String geslo,
+    required String vloga,
+  }) => _izvedi(
+    () => _registracija(ime: ime, email: email, geslo: geslo, vloga: vloga),
+  );
+
+  Future<void> prijava(String email, String geslo) =>
+      _izvedi(() => _prijava(email, geslo));
+
+  Future<void> odjava() => _izvedi(_odjava);
+
+  Future<void> rezerviraj(String turaId, String terminId, int osebe) =>
+      _izvedi(() => _rezerviraj(turaId, terminId, osebe));
+
+  Future<void> preklici(String id) => _izvedi(() => _preklici(id));
+
+  Future<void> odloci(String id, bool potrdi) =>
+      _izvedi(() => _odloci(id, potrdi));
+
+  Future<void> dodajTuro({
+    required String naslov,
+    required String mesto,
+    required String kategorija,
+    required double cena,
+    required int trajanje,
+    required String opis,
+    required DateTime zacetek,
+    required int kapaciteta,
+  }) => _izvedi(
+    () => _dodajTuro(
+      naslov: naslov,
+      mesto: mesto,
+      kategorija: kategorija,
+      cena: cena,
+      trajanje: trajanje,
+      opis: opis,
+      zacetek: zacetek,
+      kapaciteta: kapaciteta,
+    ),
+  );
+
+  Future<void> dodajTermin(String turaId, DateTime zacetek, int kapaciteta) =>
+      _izvedi(() => _dodajTermin(turaId, zacetek, kapaciteta));
+
+  Future<void> urediTuro({
+    required String id,
+    required String naslov,
+    required String mesto,
+    required String kategorija,
+    required double cena,
+    required int trajanje,
+    required String opis,
+  }) => _izvedi(
+    () => _urediTuro(
+      id: id,
+      naslov: naslov,
+      mesto: mesto,
+      kategorija: kategorija,
+      cena: cena,
+      trajanje: trajanje,
+      opis: opis,
+    ),
+  );
+
+  Future<void> urediTermin({
+    required String turaId,
+    required String terminId,
+    required DateTime zacetek,
+    required int kapaciteta,
+  }) => _izvedi(
+    () => _urediTermin(
+      turaId: turaId,
+      terminId: terminId,
+      zacetek: zacetek,
+      kapaciteta: kapaciteta,
+    ),
+  );
+
+  Future<void> odstraniTermin(String turaId, String terminId) =>
+      _izvedi(() => _odstraniTermin(turaId, terminId));
+
+  Future<void> odstraniTuro(String id) => _izvedi(() => _odstraniTuro(id));
+
+  Future<void> oceniRezervacijo({
+    required String rezervacijaId,
+    required int zvezdice,
+    required String komentar,
+  }) => _izvedi(
+    () => _oceniRezervacijo(
+      rezervacijaId: rezervacijaId,
+      zvezdice: zvezdice,
+      komentar: komentar,
+    ),
+  );
+
+  Future<void> prevzemiVzorenoTuro(String id) => _izvedi(() async {
+    final uporabnik = trenutniUporabnik;
+    final tura = najdiTuro(id);
+
+    if (uporabnik == null ||
+        uporabnik.vloga != 'Vodnik' ||
+        tura == null ||
+        tura.vodnikId != 'demo') {
+      throw Exception('Vzorčne ture ni mogoče prevzeti.');
+    }
+
+    tura.vodnikId = uporabnik.id;
+    await _shrani();
+  });
+
   String _novId() {
     final random = Random.secure();
 
-    return base64UrlEncode(
-      List<int>.generate(18, (_) => random.nextInt(256)),
-    );
+    return base64UrlEncode(List<int>.generate(18, (_) => random.nextInt(256)));
   }
 
-  static Future<AppStore> open() async {
+  static Future<AppStore> open({
+    Future<bool> Function(String, String)? zapis,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
-    final store = AppStore._(prefs);
+    final store = AppStore._(prefs, zapis);
     final raw = prefs.getString(_kljuc);
 
     if (raw == null) {
       store._dodajVzoreneTure();
       await store._shrani();
-      return store;
+    } else {
+      store._naloziStanje(raw);
     }
-
-    final json = jsonDecode(raw) as Map<String, dynamic>;
-
-    store.uporabniki.addAll(
-      (json['uporabniki'] as List).map(
-        (item) => Uporabnik.fromJson(item as Map<String, dynamic>),
-      ),
-    );
-
-    store.ture.addAll(
-      (json['ture'] as List).map(
-        (item) => Tura.fromJson(item as Map<String, dynamic>),
-      ),
-    );
-
-    store.rezervacije.addAll(
-      (json['rezervacije'] as List).map(
-        (item) => Rezervacija.fromJson(item as Map<String, dynamic>),
-      ),
-    );
-
-    store.ocene.addAll(
-      (json['ocene'] as List? ?? const []).map(
-        (item) => Ocena.fromJson(item as Map<String, dynamic>),
-      ),
-    );
-
-    store._trenutniId = json['trenutniId'] as String?;
 
     return store;
   }
 
+  String _zapisiStanje() => jsonEncode({
+    'uporabniki': uporabniki.map((u) => u.toJson()).toList(),
+    'ture': ture.map((t) => t.toJson()).toList(),
+    'rezervacije': rezervacije.map((r) => r.toJson()).toList(),
+    'ocene': ocene.map((o) => o.toJson()).toList(),
+    'trenutniId': _trenutniId,
+  });
+
+  void _naloziStanje(String raw) {
+    final json = jsonDecode(raw) as Map<String, dynamic>;
+
+    final noviUporabniki = (json['uporabniki'] as List)
+        .map((x) => Uporabnik.fromJson(x as Map<String, dynamic>))
+        .toList();
+
+    final noveTure = (json['ture'] as List)
+        .map((x) => Tura.fromJson(x as Map<String, dynamic>))
+        .toList();
+
+    final noveRezervacije = (json['rezervacije'] as List)
+        .map((x) => Rezervacija.fromJson(x as Map<String, dynamic>))
+        .toList();
+
+    final noveOcene = (json['ocene'] as List? ?? const [])
+        .map((x) => Ocena.fromJson(x as Map<String, dynamic>))
+        .toList();
+
+    uporabniki
+      ..clear()
+      ..addAll(noviUporabniki);
+
+    ture
+      ..clear()
+      ..addAll(noveTure);
+
+    rezervacije
+      ..clear()
+      ..addAll(noveRezervacije);
+
+    ocene
+      ..clear()
+      ..addAll(noveOcene);
+
+    _trenutniId = json['trenutniId'] as String?;
+  }
+
+  Future<bool> _snimiPodatke(String raw) =>
+      _zapis?.call(_kljuc, raw) ?? _prefs.setString(_kljuc, raw);
+
   Future<void> _shrani() async {
-    final raw = jsonEncode({
-      'uporabniki': uporabniki.map((u) => u.toJson()).toList(),
-      'ture': ture.map((t) => t.toJson()).toList(),
-      'rezervacije': rezervacije.map((r) => r.toJson()).toList(),
-      'ocene': ocene.map((o) => o.toJson()).toList(),
-      'trenutniId': _trenutniId,
-    });
-
-    final uspeh = await _prefs.setString(_kljuc, raw);
-
-    if (!uspeh) {
+    try {
+      if (!await _snimiPodatke(_zapisiStanje())) {
+        throw Exception('Napaka pri shranjevanju.');
+      }
+    } catch (_) {
       throw Exception('Podatkov ni bilo mogoče shraniti.');
     }
 
     notifyListeners();
   }
 
-  Future<String> _izracunajHash(
-    String geslo,
-    String salt,
-  ) async {
+  Future<void> _vrsta = Future<void>.value();
+
+  Future<void> _izvedi(Future<void> Function() opravilo) {
+    final rezultat = _vrsta.then<void>((_) async {
+      final prej = _zapisiStanje();
+
+      try {
+        await opravilo();
+      } catch (_) {
+        if (_zapisiStanje() != prej) {
+          _naloziStanje(prej);
+
+          // Poskus obnovitve prejšnjih podatkov v lokalni hrambi.
+          try {
+            await _snimiPodatke(prej);
+          } catch (_) {
+            // Obnova lokalne hrambe lahko prav tako spodleti.
+          }
+
+          notifyListeners();
+        }
+
+        rethrow;
+      }
+    });
+
+    _vrsta = rezultat.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+
+    return rezultat;
+  }
+
+  Future<String> _izracunajHash(String geslo, String salt) async {
     final algoritem = Pbkdf2(
       macAlgorithm: Hmac.sha256(),
       iterations: 100000,
@@ -328,7 +525,7 @@ class AppStore extends ChangeNotifier {
     return base64Encode(await kljuc.extractBytes());
   }
 
-  Future<void> registracija({
+  Future<void> _registracija({
     required String ime,
     required String email,
     required String geslo,
@@ -367,16 +564,10 @@ class AppStore extends ChangeNotifier {
     uporabniki.add(uporabnik);
     _trenutniId = uporabnik.id;
 
-    if (vloga == 'Vodnik') {
-      for (final tura in ture.where((t) => t.vodnikId == 'demo')) {
-        tura.vodnikId = uporabnik.id;
-      }
-    }
-
     await _shrani();
   }
 
-  Future<void> prijava(String email, String geslo) async {
+  Future<void> _prijava(String email, String geslo) async {
     final naslov = email.trim().toLowerCase();
     Uporabnik? najden;
 
@@ -402,7 +593,7 @@ class AppStore extends ChangeNotifier {
     await _shrani();
   }
 
-  Future<void> odjava() async {
+  Future<void> _odjava() async {
     _trenutniId = null;
 
     await _shrani();
@@ -437,22 +628,20 @@ class AppStore extends ChangeNotifier {
   }
 
   int _zasedenaMesta(String terminId) {
-    return rezervacije.where((r) {
-      return r.terminId == terminId &&
-          (r.status == StatusRezervacije.caka ||
-              r.status == StatusRezervacije.potrjena);
-    }).fold<int>(0, (vsota, r) => vsota + r.osebe);
+    return rezervacije
+        .where((r) {
+          return r.terminId == terminId &&
+              (r.status == StatusRezervacije.caka ||
+                  r.status == StatusRezervacije.potrjena);
+        })
+        .fold<int>(0, (vsota, r) => vsota + r.osebe);
   }
 
   int prostaMesta(String terminId, int kapaciteta) {
     return max(0, kapaciteta - _zasedenaMesta(terminId));
   }
 
-  Future<void> rezerviraj(
-    String turaId,
-    String terminId,
-    int osebe,
-  ) async {
+  Future<void> _rezerviraj(String turaId, String terminId, int osebe) async {
     final uporabnik = trenutniUporabnik;
 
     if (uporabnik == null || uporabnik.vloga != 'Turist') {
@@ -467,13 +656,11 @@ class AppStore extends ChangeNotifier {
 
     final termin = najdiTermin(tura, terminId);
 
-    if (termin == null ||
-        !termin.zacetek.isAfter(DateTime.now())) {
+    if (termin == null || !termin.zacetek.isAfter(DateTime.now())) {
       throw Exception('Termin ni več na voljo.');
     }
 
-    if (osebe < 1 ||
-        osebe > prostaMesta(termin.id, termin.kapaciteta)) {
+    if (osebe < 1 || osebe > prostaMesta(termin.id, termin.kapaciteta)) {
       throw Exception('Ni dovolj prostih mest.');
     }
 
@@ -503,8 +690,8 @@ class AppStore extends ChangeNotifier {
     await _shrani();
   }
 
-  Future<void> preklici(String id) async {
-    final rezervacija = rezervacije.firstWhere((r) => r.id == id);
+  Future<void> _preklici(String id) async {
+    final rezervacija = _najdiRezervacijo(id);
 
     if (rezervacija.uporabnikId != trenutniUporabnik?.id ||
         ![
@@ -520,8 +707,7 @@ class AppStore extends ChangeNotifier {
         ? null
         : najdiTermin(tura, rezervacija.terminId);
 
-    if (termin == null ||
-        !termin.zacetek.isAfter(DateTime.now())) {
+    if (termin == null || !termin.zacetek.isAfter(DateTime.now())) {
       throw Exception('Začetega termina ni mogoče preklicati.');
     }
 
@@ -530,8 +716,8 @@ class AppStore extends ChangeNotifier {
     await _shrani();
   }
 
-  Future<void> odloci(String id, bool potrdi) async {
-    final rezervacija = rezervacije.firstWhere((r) => r.id == id);
+  Future<void> _odloci(String id, bool potrdi) async {
+    final rezervacija = _najdiRezervacijo(id);
     final tura = najdiTuro(rezervacija.turaId);
     final uporabnik = trenutniUporabnik;
 
@@ -545,8 +731,7 @@ class AppStore extends ChangeNotifier {
 
     final termin = najdiTermin(tura, rezervacija.terminId);
 
-    if (termin == null ||
-        !termin.zacetek.isAfter(DateTime.now())) {
+    if (termin == null || !termin.zacetek.isAfter(DateTime.now())) {
       throw Exception('Začetega termina ni mogoče obdelati.');
     }
 
@@ -557,7 +742,7 @@ class AppStore extends ChangeNotifier {
     await _shrani();
   }
 
-  Future<void> dodajTuro({
+  Future<void> _dodajTuro({
     required String naslov,
     required String mesto,
     required String kategorija,
@@ -596,11 +781,7 @@ class AppStore extends ChangeNotifier {
         trajanje: trajanje,
         opis: opis.trim(),
         termini: [
-          Termin(
-            id: _novId(),
-            zacetek: zacetek,
-            kapaciteta: kapaciteta,
-          ),
+          Termin(id: _novId(), zacetek: zacetek, kapaciteta: kapaciteta),
         ],
       ),
     );
@@ -608,30 +789,25 @@ class AppStore extends ChangeNotifier {
     await _shrani();
   }
 
-  Future<void> dodajTermin(
+  Future<void> _dodajTermin(
     String turaId,
     DateTime zacetek,
     int kapaciteta,
   ) async {
     final tura = _mojaTura(turaId);
 
-    if (kapaciteta < 1 ||
-        !zacetek.isAfter(DateTime.now())) {
+    if (kapaciteta < 1 || !zacetek.isAfter(DateTime.now())) {
       throw Exception('Termina ni mogoče dodati.');
     }
 
     tura.termini.add(
-      Termin(
-        id: _novId(),
-        zacetek: zacetek,
-        kapaciteta: kapaciteta,
-      ),
+      Termin(id: _novId(), zacetek: zacetek, kapaciteta: kapaciteta),
     );
 
     await _shrani();
   }
 
-  Future<void> urediTuro({
+  Future<void> _urediTuro({
     required String id,
     required String naslov,
     required String mesto,
@@ -670,7 +846,7 @@ class AppStore extends ChangeNotifier {
     await _shrani();
   }
 
-  Future<void> urediTermin({
+  Future<void> _urediTermin({
     required String turaId,
     required String terminId,
     required DateTime zacetek,
@@ -678,9 +854,7 @@ class AppStore extends ChangeNotifier {
   }) async {
     final tura = _mojaTura(turaId);
 
-    final index = tura.termini.indexWhere(
-      (t) => t.id == terminId,
-    );
+    final index = tura.termini.indexWhere((t) => t.id == terminId);
 
     if (index < 0) {
       throw Exception('Termin ne obstaja.');
@@ -696,16 +870,11 @@ class AppStore extends ChangeNotifier {
     }
 
     if (kapaciteta < zasedeno) {
-      throw Exception(
-        'Kapaciteta je manjša od števila rezerviranih mest.',
-      );
+      throw Exception('Kapaciteta je manjša od števila rezerviranih mest.');
     }
 
-    if (zasedeno > 0 &&
-        !zacetek.isAtSameMomentAs(termin.zacetek)) {
-      throw Exception(
-        'Datuma termina z rezervacijami ni mogoče spremeniti.',
-      );
+    if (zasedeno > 0 && !zacetek.isAtSameMomentAs(termin.zacetek)) {
+      throw Exception('Datuma termina z rezervacijami ni mogoče spremeniti.');
     }
 
     tura.termini[index] = Termin(
@@ -717,10 +886,7 @@ class AppStore extends ChangeNotifier {
     await _shrani();
   }
 
-  Future<void> odstraniTermin(
-    String turaId,
-    String terminId,
-  ) async {
+  Future<void> _odstraniTermin(String turaId, String terminId) async {
     final tura = _mojaTura(turaId);
 
     if (!tura.termini.any((t) => t.id == terminId)) {
@@ -732,9 +898,7 @@ class AppStore extends ChangeNotifier {
     }
 
     if (rezervacije.any((r) => r.terminId == terminId)) {
-      throw Exception(
-        'Termina z zgodovino rezervacij ni mogoče odstraniti.',
-      );
+      throw Exception('Termina z zgodovino rezervacij ni mogoče odstraniti.');
     }
 
     tura.termini.removeWhere((t) => t.id == terminId);
@@ -742,13 +906,11 @@ class AppStore extends ChangeNotifier {
     await _shrani();
   }
 
-  Future<void> odstraniTuro(String id) async {
+  Future<void> _odstraniTuro(String id) async {
     _mojaTura(id);
 
     if (rezervacije.any((r) => r.turaId == id)) {
-      throw Exception(
-        'Ture z zgodovino rezervacij ni mogoče odstraniti.',
-      );
+      throw Exception('Ture z zgodovino rezervacij ni mogoče odstraniti.');
     }
 
     ture.removeWhere((t) => t.id == id);
@@ -756,7 +918,7 @@ class AppStore extends ChangeNotifier {
     await _shrani();
   }
 
-  Future<void> oceniRezervacijo({
+  Future<void> _oceniRezervacijo({
     required String rezervacijaId,
     required int zvezdice,
     required String komentar,
@@ -767,9 +929,7 @@ class AppStore extends ChangeNotifier {
       throw Exception('Oceno lahko odda samo turist.');
     }
 
-    final index = rezervacije.indexWhere(
-      (r) => r.id == rezervacijaId,
-    );
+    final index = rezervacije.indexWhere((r) => r.id == rezervacijaId);
 
     if (index < 0) {
       throw Exception('Rezervacija ne obstaja.');
@@ -794,9 +954,7 @@ class AppStore extends ChangeNotifier {
       throw Exception('Termin ne obstaja.');
     }
 
-    final konec = termin.zacetek.add(
-      Duration(minutes: tura.trajanje),
-    );
+    final konec = termin.zacetek.add(Duration(minutes: tura.trajanje));
 
     if (DateTime.now().isBefore(konec)) {
       throw Exception('Ocena je možna po zaključku ture.');
@@ -806,9 +964,7 @@ class AppStore extends ChangeNotifier {
       throw Exception('Rezervacijo si že ocenil.');
     }
 
-    if (zvezdice < 1 ||
-        zvezdice > 5 ||
-        komentar.length > 1000) {
+    if (zvezdice < 1 || zvezdice > 5 || komentar.length > 1000) {
       throw Exception('Preveri oceno in komentar.');
     }
 
@@ -832,12 +988,7 @@ class AppStore extends ChangeNotifier {
       3,
       (i) => Termin(
         id: _novId(),
-        zacetek: DateTime(
-          danes.year,
-          danes.month,
-          danes.day + i + 1,
-          10,
-        ),
+        zacetek: DateTime(danes.year, danes.month, danes.day + i + 1, 10),
         kapaciteta: 10,
       ),
     );
