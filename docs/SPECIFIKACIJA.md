@@ -410,7 +410,7 @@ flowchart TD
 
 ### 4.2 Prijava
 
-![Skica prijave](img/prijava.webp)
+![Skica prijave](img/prijava.png)
 
 Uporabnik vnese e-poštni naslov in geslo.
 
@@ -418,7 +418,7 @@ Na voljo sta prijava in prehod na registracijo. Pri napačnih podatkih se prika�
 
 ### 4.3 Ustvari račun
 
-![Skica registracije](img/racun.webp)
+![Skica registracije](img/racun.png)
 
 Registracijski obrazec vsebuje ime, e-pošto, geslo, potrditev gesla in izbiro vloge.
 
@@ -426,7 +426,7 @@ Po uspešni registraciji se odpre začetni zaslon izbrane vloge.
 
 ### 4.4 Razišči
 
-![Skica raziskovanja](img/razisci.webp)
+![Skica raziskovanja](img/razisci.png)
 
 Turist vidi objavljene ture in lahko išče po naslovu ali mestu.
 
@@ -434,7 +434,7 @@ Kartica ture prikazuje naslov, mesto, kategorijo in ceno na osebo.
 
 ### 4.5 Filtri
 
-![Skica filtrov](img/filtri.webp)
+![Skica filtrov](img/filtri.png)
 
 Filtri omogočajo izbiro kategorije, najvišje cene in datuma.
 
@@ -444,7 +444,7 @@ Skica prikazuje predvideno razporeditev elementov. V izvedbi so filtri vključen
 
 ### 4.6 Podrobnosti ture
 
-![Skica podrobnosti](img/podrobnosti.webp)
+![Skica podrobnosti](img/podrobnosti.png)
 
 Zaslon prikazuje opis ture, mesto, kategorijo, trajanje, ceno in prihodnje proste termine.
 
@@ -452,13 +452,13 @@ Turist izbere termin in število oseb. Na istem zaslonu lahko pregleda objavljen
 
 ### 4.7 Rezervacija
 
-![Skica rezervacije](img/rezervacija.webp)
+![Skica rezervacije](img/rezervacija.png)
 
 Turist izbere število oseb. Aplikacija prikaže skupni znesek in omogoči nadaljevanje na simulirano plačilo.
 
 ### 4.8 Simulirano plačilo
 
-![Skica plačila](img/placilo.webp)
+![Skica plačila](img/placilo.png)
 
 Pred oddajo zahtevka se prikažejo tura, termin, število oseb in skupna cena.
 
@@ -466,7 +466,7 @@ V izvedbi je potrditev plačila prikazana v pogovornem oknu. Podatki o plačilni
 
 ### 4.9 Moje rezervacije
 
-![Skica rezervacij turista](img/moje-rezervacije.webp)
+![Skica rezervacij turista](img/moje-rezervacije.png)
 
 Turist vidi svoje rezervacije in njihove statuse.
 
@@ -474,7 +474,7 @@ Pri prihodnji aktivni rezervaciji lahko zahteva preklic. Pri zaključeni potrjen
 
 ### 4.10 Oceni turo
 
-![Skica oddaje ocene](img/oceni.webp)
+![Skica oddaje ocene](img/oceni.png)
 
 Turist izbere število zvezdic in po želji napiše komentar.
 
@@ -482,7 +482,7 @@ V izvedbi se obrazec za oceno odpre kot pogovorno okno.
 
 ### 4.11 Moje ture
 
-![Skica tur vodnika](img/moje-ture.webp)
+![Skica tur vodnika](img/moje-ture.png)
 
 Vodnik vidi svoje ture.
 
@@ -490,7 +490,7 @@ Na voljo so ustvarjanje nove ture, urejanje podatkov, upravljanje terminov in od
 
 ### 4.12 Nova tura in Uredi turo
 
-![Skica obrazca ture](img/tura.webp)
+![Skica obrazca ture](img/tura.png)
 
 Obrazec vsebuje naslov, opis, mesto, kategorijo, ceno in trajanje.
 
@@ -498,7 +498,7 @@ Pri ustvarjanju nove ture vodnik določi tudi prvi termin in kapaciteto.
 
 ### 4.13 Termini
 
-![Skica terminov](img/termini.webp)
+![Skica terminov](img/termini.png)
 
 Pri turi so prikazani termini in razpoložljiva mesta.
 
@@ -508,7 +508,7 @@ V izvedbi je seznam terminov del kartice vodnikove ture.
 
 ### 4.14 Nov termin in Uredi termin
 
-![Skica obrazca termina](img/termin.webp)
+![Skica obrazca termina](img/termin.png)
 
 Vodnik izbere datum, uro in kapaciteto.
 
@@ -516,7 +516,7 @@ Vodnik izbere datum, uro in kapaciteto.
 
 ### 4.15 Rezervacije vodnika
 
-![Skica rezervacij vodnika](img/vodnik-rezervacije.webp)
+![Skica rezervacij vodnika](img/vodnik-rezervacije.png)
 
 Vodnik vidi zahtevke za svoje ture.
 
@@ -524,7 +524,7 @@ Pri prihodnjem čakajočem terminu lahko zahtevek potrdi ali zavrne.
 
 ### 4.16 Profil
 
-![Skica profila](img/profil.webp)
+![Skica profila](img/profil.png)
 
 Profil prikazuje ime, e-poštni naslov in vlogo trenutnega uporabnika.
 
@@ -532,7 +532,7 @@ Na voljo je odjava. Vodnik lahko odpre tudi pregled ocen.
 
 ### 4.17 Ocene vodnika
 
-![Skica ocen vodnika](img/ocene.webp)
+![Skica ocen vodnika](img/ocene.png)
 
 Vodnik vidi ocene svojih tur, komentarje in povprečno oceno.
 
@@ -544,7 +544,7 @@ Končna izvedba uporablja gradnike Flutter Material UI. Nekateri koraki so zdru�
 
 Skica Dokončaj profil predstavlja predlog ločenega koraka. Lokalna izvedba zbere podatke o profilu že med registracijo.
 
-![Skica dodatnega koraka profila](img/dokoncaj.webp)
+![Skica dodatnega koraka profila](img/dokoncaj.png)
 
 ## 5. Arhitektura
 
